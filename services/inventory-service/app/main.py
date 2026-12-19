@@ -12,6 +12,7 @@ from app import models
 from app.auth import CurrentUser, current_user, require_roles
 from app.config import settings
 from app.db import Base, engine, get_db
+from app.events import Publisher, build_event, get_publisher, publish_safely
 from app.schemas import ProductCreate, ProductOut, StockEventCreate, StockEventOut, StockOut
 from app.stock import current_stock, maybe_snapshot
 
@@ -69,7 +70,8 @@ def list_products(db: Session = Depends(get_db), user: CurrentUser = Depends(cur
 
 @app.post("/stock-events", response_model=StockEventOut, status_code=status.HTTP_201_CREATED, tags=["stock"])
 def record_stock_event(body: StockEventCreate, db: Session = Depends(get_db),
-                       user: CurrentUser = Depends(require_roles("manager", "staff"))) -> StockEventOut:
+                       user: CurrentUser = Depends(require_roles("manager", "staff")),
+                       publisher: Publisher = Depends(get_publisher)) -> StockEventOut:
     product = _own_product(db, body.product_id, user)
     if body.type.value == "STOCK_IN" and body.expiry_date is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "STOCK_IN needs an expiry_date")
@@ -82,6 +84,17 @@ def record_stock_event(body: StockEventCreate, db: Session = Depends(get_db),
     db.add(event)
     db.commit()
     maybe_snapshot(db, product.id)
+    publish_safely(publisher, "stock.updated", build_event("stock.updated", {
+        "organisation_id": user.organisation_id,
+        "product_id": product.id,
+        "product_name": product.name,
+        "category": product.category,
+        "stock_event_id": event.id,
+        "type": event.type,
+        "quantity": event.quantity,
+        "expiry_date": event.expiry_date.isoformat() if event.expiry_date else None,
+        "current_stock": current_stock(db, product.id).stock,
+    }))
     return _event_out(event)
 
 

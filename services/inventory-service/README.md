@@ -16,6 +16,18 @@ Design decisions: stock is stored as an **append-only event log** (rows are neve
 ## Current stock (M2, algorithm 6.3)
 Stock is the sum of all event quantities. Every 100 events a snapshot of the running total is saved in `stock_snapshots`, so a read only replays the events after the last snapshot: O(e) time with e ≤ 100, O(1) extra space. Because addition is associative, snapshot + later events always equals a full replay, which `tests/test_stock.py` checks. Sales and waste that would make stock negative are rejected with 409.
 
+## Events (RabbitMQ)
+After every accepted stock event the service publishes `stock.updated` to the topic exchange `surplus.events`:
+
+```json
+{"event_id": "uuid", "event_type": "stock.updated", "source": "inventory-service",
+ "occurred_at": "2026-12-20T10:00:00+00:00",
+ "data": {"organisation_id": "...", "product_id": "...", "product_name": "Sourdough bread",
+          "category": "bakery", "stock_event_id": 12, "type": "SALE", "quantity": -8,
+          "expiry_date": null, "current_stock": 42}}
+```
+If RabbitMQ is unavailable the stock event is still saved and the request succeeds (the failure is logged). A transactional outbox in M4 will guarantee delivery. Watch events live with `python scripts/watch_events.py` from the repository root.
+
 ## Run the tests
 ```bash
 python -m venv .venv

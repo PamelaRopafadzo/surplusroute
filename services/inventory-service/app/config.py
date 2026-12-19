@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://surplusroute:change-me@localhost:5432/inventory_db"
     jwt_secret: str = "change-me-in-env"
     jwt_algorithm: str = "HS256"
+    rabbitmq_url: str = "amqp://surplusroute:change-me@localhost:5672/"
+    events_exchange: str = "surplus.events"
 
 
 settings = Settings()

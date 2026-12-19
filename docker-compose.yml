@@ -68,10 +68,13 @@ services:
       SERVICE_NAME: inventory-service
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/inventory_db
       JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
     ports:
       - "8002:8000"     # http://localhost:8002/docs
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
 volumes:
