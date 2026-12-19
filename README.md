@@ -35,4 +35,20 @@ git clone https://github.com/PamelaRopafadzo/surplusroute.git
 cd surplusroute
 ```
 
+Create your local environment file and start the infrastructure:
+
+```bash
+cp .env.example .env        # on Windows PowerShell: copy .env.example .env
+docker compose up -d
+docker compose ps           # all three containers should show "healthy"
+```
+
+| Component | Purpose | Address |
+|---|---|---|
+| PostgreSQL 16 | One database per service | localhost:5432 |
+| RabbitMQ 3.13 | Event bus between services | localhost:5672 (management UI: http://localhost:15672) |
+| Redis 7 | Cache | localhost:6379 |
+
+Stop everything with `docker compose down` (add `-v` to also delete the database data).
+
 Further setup steps are added as each service is built.
