@@ -12,7 +12,8 @@ from app import models
 from app.auth import CurrentUser, current_user, require_roles
 from app.config import settings
 from app.db import Base, engine, get_db
-from app.schemas import ProductCreate, ProductOut, StockEventCreate, StockEventOut
+from app.schemas import ProductCreate, ProductOut, StockEventCreate, StockEventOut, StockOut
+from app.stock import current_stock, maybe_snapshot
 
 SIGN = {"STOCK_IN": 1, "SALE": -1, "WASTE": -1}
 
@@ -72,11 +73,15 @@ def record_stock_event(body: StockEventCreate, db: Session = Depends(get_db),
     product = _own_product(db, body.product_id, user)
     if body.type.value == "STOCK_IN" and body.expiry_date is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "STOCK_IN needs an expiry_date")
+    signed = SIGN[body.type.value] * body.quantity
+    if signed < 0 and current_stock(db, product.id).stock + signed < 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Not enough stock for this sale or waste")
     event = models.StockEvent(product_id=product.id, organisation_id=user.organisation_id,
-                              type=body.type.value, quantity=SIGN[body.type.value] * body.quantity,
+                              type=body.type.value, quantity=signed,
                               expiry_date=body.expiry_date, recorded_by=user.id)
     db.add(event)
     db.commit()
+    maybe_snapshot(db, product.id)
     return _event_out(event)
 
 
@@ -87,3 +92,12 @@ def list_events(product_id: str, db: Session = Depends(get_db),
     rows = db.scalars(select(models.StockEvent).where(models.StockEvent.product_id == product_id)
                       .order_by(models.StockEvent.id))
     return [_event_out(e) for e in rows]
+
+
+@app.get("/products/{product_id}/stock", response_model=StockOut, tags=["stock"])
+def get_stock(product_id: str, db: Session = Depends(get_db),
+              user: CurrentUser = Depends(current_user)) -> StockOut:
+    _own_product(db, product_id, user)
+    reading = current_stock(db, product_id)
+    return StockOut(product_id=product_id, stock=reading.stock, events_replayed=reading.events_replayed,
+                    snapshot_event_id=reading.snapshot_event_id)

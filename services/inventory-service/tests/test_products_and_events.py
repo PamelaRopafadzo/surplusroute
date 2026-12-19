@@ -43,6 +43,7 @@ def test_products_are_separated_by_organisation(client):
 
 def test_staff_records_sale_stored_as_negative(client):
     product_id = create_bread(client)
+    event(client, product_id, "STOCK_IN", 50)
     response = event(client, product_id, "SALE", 8, headers=STAFF, expiry=None)
     assert response.status_code == 201
     assert response.json()["quantity"] == -8

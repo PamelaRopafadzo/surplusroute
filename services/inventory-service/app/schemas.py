@@ -49,3 +49,10 @@ class StockEventOut(BaseModel):
     quantity: int
     expiry_date: date | None
     recorded_at: datetime
+
+
+class StockOut(BaseModel):
+    product_id: str
+    stock: int
+    events_replayed: int = Field(description="Events read after the last snapshot")
+    snapshot_event_id: int = Field(description="0 when no snapshot exists yet")
