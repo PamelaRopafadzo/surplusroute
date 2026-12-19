@@ -10,3 +10,29 @@ Python 3.12 · FastAPI · PostgreSQL · Redis · RabbitMQ · Consul · Traefik �
 
 ## Data
 Synthetic data only. Road network from public OpenStreetMap data. No real personal or business data is used.
+
+## Repository structure
+```
+surplusroute/
+├── services/
+│   ├── auth-service/          login, JWT, roles
+│   ├── inventory-service/     products and stock event log
+│   ├── forecast-service/      forecasts, risk scores, alerts
+│   ├── donation-service/      donation offers and claims
+│   ├── matching-service/      charity search and matching
+│   ├── routing-service/       travel times and pickup routes
+│   └── notification-service/  live WebSocket updates
+├── frontend/                  React web app
+├── infra/                     gateway, discovery and deployment config
+└── scripts/                   helper scripts (demo data)
+```
+
+## Getting started
+Prerequisites: Python 3.12, Docker Desktop and Git.
+
+```bash
+git clone https://github.com/PamelaRopafadzo/surplusroute.git
+cd surplusroute
+```
+
+Further setup steps are added as each service is built.

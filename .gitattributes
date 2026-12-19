@@ -1,0 +1,5 @@
+# Keep line endings consistent between Windows and Linux (Docker)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.docx binary
