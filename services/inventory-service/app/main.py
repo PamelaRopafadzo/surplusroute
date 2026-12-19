@@ -1,0 +1,89 @@
+"""inventory-service: products and the stock event log.
+
+Run locally with:  uvicorn app.main:app --reload --port 8002
+"""
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import models
+from app.auth import CurrentUser, current_user, require_roles
+from app.config import settings
+from app.db import Base, engine, get_db
+from app.schemas import ProductCreate, ProductOut, StockEventCreate, StockEventOut
+
+SIGN = {"STOCK_IN": 1, "SALE": -1, "WASTE": -1}
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(title=settings.service_name, version=settings.service_version, lifespan=lifespan)
+
+
+@app.get("/health", tags=["health"])
+def health() -> dict:
+    return {"status": "ok", "service": settings.service_name, "version": settings.service_version}
+
+
+def _product_out(p: models.Product) -> ProductOut:
+    return ProductOut(id=p.id, name=p.name, category=p.category, unit=p.unit, shelf_life_days=p.shelf_life_days)
+
+
+def _event_out(e: models.StockEvent) -> StockEventOut:
+    return StockEventOut(id=e.id, product_id=e.product_id, type=e.type, quantity=e.quantity,
+                         expiry_date=e.expiry_date, recorded_at=e.recorded_at)
+
+
+def _own_product(db: Session, product_id: str, user: CurrentUser) -> models.Product:
+    """Return the product only if it belongs to the user's organisation (multi-tenancy)."""
+    product = db.get(models.Product, product_id)
+    if product is None or product.organisation_id != user.organisation_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
+    return product
+
+
+@app.post("/products", response_model=ProductOut, status_code=status.HTTP_201_CREATED, tags=["products"])
+def create_product(body: ProductCreate, db: Session = Depends(get_db),
+                   user: CurrentUser = Depends(require_roles("manager"))) -> ProductOut:
+    product = models.Product(organisation_id=user.organisation_id, name=body.name,
+                             category=body.category.value, unit=body.unit,
+                             shelf_life_days=body.shelf_life_days)
+    db.add(product)
+    db.commit()
+    return _product_out(product)
+
+
+@app.get("/products", response_model=list[ProductOut], tags=["products"])
+def list_products(db: Session = Depends(get_db), user: CurrentUser = Depends(current_user)) -> list[ProductOut]:
+    rows = db.scalars(select(models.Product).where(models.Product.organisation_id == user.organisation_id)
+                      .order_by(models.Product.name))
+    return [_product_out(p) for p in rows]
+
+
+@app.post("/stock-events", response_model=StockEventOut, status_code=status.HTTP_201_CREATED, tags=["stock"])
+def record_stock_event(body: StockEventCreate, db: Session = Depends(get_db),
+                       user: CurrentUser = Depends(require_roles("manager", "staff"))) -> StockEventOut:
+    product = _own_product(db, body.product_id, user)
+    if body.type.value == "STOCK_IN" and body.expiry_date is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "STOCK_IN needs an expiry_date")
+    event = models.StockEvent(product_id=product.id, organisation_id=user.organisation_id,
+                              type=body.type.value, quantity=SIGN[body.type.value] * body.quantity,
+                              expiry_date=body.expiry_date, recorded_by=user.id)
+    db.add(event)
+    db.commit()
+    return _event_out(event)
+
+
+@app.get("/products/{product_id}/events", response_model=list[StockEventOut], tags=["stock"])
+def list_events(product_id: str, db: Session = Depends(get_db),
+                user: CurrentUser = Depends(current_user)) -> list[StockEventOut]:
+    _own_product(db, product_id, user)
+    rows = db.scalars(select(models.StockEvent).where(models.StockEvent.product_id == product_id)
+                      .order_by(models.StockEvent.id))
+    return [_event_out(e) for e in rows]

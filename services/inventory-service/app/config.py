@@ -1,0 +1,15 @@
+"""inventory-service settings, read from environment variables (or a .env file)."""
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    service_name: str = "inventory-service"
+    service_version: str = "0.1.0"
+    database_url: str = "postgresql+psycopg://surplusroute:change-me@localhost:5432/inventory_db"
+    jwt_secret: str = "change-me-in-env"
+    jwt_algorithm: str = "HS256"
+
+
+settings = Settings()

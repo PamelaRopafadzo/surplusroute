@@ -61,5 +61,18 @@ services:
       postgres:
         condition: service_healthy
 
+  inventory-service:
+    build: ./services/inventory-service
+    container_name: surplusroute-inventory
+    environment:
+      SERVICE_NAME: inventory-service
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/inventory_db
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
+    ports:
+      - "8002:8000"     # http://localhost:8002/docs
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres_data:
