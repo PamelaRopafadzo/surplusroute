@@ -15,6 +15,7 @@ Synthetic data only. Road network from public OpenStreetMap data. No real person
 ```
 surplusroute/
 ├── services/
+│   ├── _template/             starting point for every new service
 │   ├── auth-service/          login, JWT, roles
 │   ├── inventory-service/     products and stock event log
 │   ├── forecast-service/      forecasts, risk scores, alerts
