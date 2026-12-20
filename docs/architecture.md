@@ -13,7 +13,7 @@ calls another service over HTTP. The React app talks only to the gateway.
 |---|---|---|---|
 | auth-service | users, organisations | – | – |
 | inventory-service | products, stock event log, snapshots | `stock.updated` | `pickup.completed` |
-| forecast-service | daily sales, risk records | `surplus.detected`, `surplus.cleared` | `stock.updated` |
+| forecast-service | daily sales, risk records | `surplus.detected`, `surplus.cleared`, `risk.updated` | `stock.updated` |
 | donation-service | offers, matches, planned shares | `offer.created`, `offer.claimed`, `offer.reduced`, `offer.cancelled`, `pickup.completed` | `offer.matched` |
 | matching-service | charity profiles, open offers, claimed units | `offer.matched`, `charity.updated` | `offer.created`, `offer.reduced`, `offer.claimed`, `offer.cancelled` |
 | routing-service | charity locations, pickups, routes | `route.planned` | `charity.updated`, `offer.claimed`, `offer.cancelled`, `pickup.completed` |
