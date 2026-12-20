@@ -1,16 +1,18 @@
 """Fill a running SurplusRoute with realistic demo data.
 
-Creates demo accounts (store manager, store staff, two charities), six fresh
-products for "MK Café Mokotów" and four weeks of daily deliveries, sales and
-waste with a weekly pattern (busier Friday and Saturday). Today some products
-get a large delivery that expires tomorrow, so forecast-service raises
-surplus alerts for them on the store dashboard.
+Creates two stores and five charities across Warsaw. Each store gets fresh
+products with four weeks of daily deliveries, sales and waste in a weekly
+pattern (busier Friday and Saturday). Today some products get a large delivery
+that expires tomorrow, so forecast-service raises surplus alerts for them.
+Each charity gets a location, a daily capacity and the food it accepts, which
+matching-service uses to decide who sees which offer.
 
 Run it with the Docker stack up:
-    python scripts/seed_demo.py
+    python scripts/seed_demo.py                    # accounts, charities, sales history
+    python scripts/seed_demo.py --publish-offers   # also offer every alert to charities
 
 Uses only the Python standard library. Safe to run twice: existing accounts
-are signed in and products that already exist are skipped.
+are signed in, profiles are updated and existing products are skipped.
 These are local demo accounts only. Set DEMO_PASSWORD to choose their password.
 """
 import json
@@ -27,26 +29,43 @@ PASSWORD = os.environ.get("DEMO_PASSWORD", "Demo-Pass-2026")
 HISTORY_DAYS = 28
 WEEKDAY_FACTOR = [0.9, 0.95, 1.0, 1.0, 1.15, 1.3, 0.8]   # Monday ... Sunday
 
-STORE = "MK Café Mokotów"
-ACCOUNTS = [
-    {"email": "anna@mkcafe.pl", "full_name": "Anna Kowalska", "role": "manager",
-     "organisation_name": STORE, "organisation_type": "store"},
-    {"email": "kasia@warsawfoodbank.pl", "full_name": "Kasia Nowak", "role": "charity_coordinator",
-     "organisation_name": "Warsaw Food Bank", "organisation_type": "charity"},
-    {"email": "marek@caritas-warszawa.pl", "full_name": "Marek Zieliński", "role": "charity_coordinator",
-     "organisation_name": "Caritas Warszawa", "organisation_type": "charity"},
-]
-
 # name, category, shelf life (days), usual daily sales, today's delivery as a multiple of a normal day
-PRODUCTS = [
-    ("Rye bread", "bakery", 3, 30, 3.4),            # over-delivered: alert
-    ("Butter croissant", "bakery", 2, 45, 1.0),      # normal
-    ("Chicken wrap", "prepared_meals", 2, 18, 3.6),  # over-delivered: alert
-    ("Strawberries 250 g", "produce", 3, 22, 1.1),   # normal
-    ("Spinach quiche", "prepared_meals", 2, 12, 3.0),  # over-delivered: alert
-    ("Fruit salad cup", "produce", 2, 16, 0.9),      # normal
+STORES = [
+    {"account": {"email": "anna@mkcafe.pl", "full_name": "Anna Kowalska", "role": "manager",
+                 "organisation_name": "MK Café Mokotów", "organisation_type": "store"},
+     "pickup": (52.2000, 21.0200), "seed": 42,
+     "products": [
+         ("Rye bread", "bakery", 3, 30, 3.4),            # over-delivered: alert
+         ("Butter croissant", "bakery", 2, 45, 1.0),      # normal
+         ("Chicken wrap", "prepared_meals", 2, 18, 3.6),  # over-delivered: alert
+         ("Strawberries 250 g", "produce", 3, 22, 1.1),   # normal
+         ("Spinach quiche", "prepared_meals", 2, 12, 3.0),  # over-delivered: alert
+         ("Fruit salad cup", "produce", 2, 16, 0.9),      # normal
+     ]},
+    {"account": {"email": "tomasz@piekarniazabkowska.pl", "full_name": "Tomasz Wiśniewski", "role": "manager",
+                 "organisation_name": "Piekarnia Ząbkowska", "organisation_type": "store"},
+     "pickup": (52.2530, 21.0390), "seed": 7,
+     "products": [
+         ("Kaiser rolls", "bakery", 1, 60, 3.6),          # over-delivered: alert
+         ("Poppy seed cake", "bakery", 3, 14, 1.0),       # normal
+         ("Bananas 1 kg", "produce", 4, 25, 4.2),         # over-delivered: alert
+         ("Kefir 1 l", "dairy", 7, 15, 1.0),              # normal
+     ]},
 ]
 
+# Charity coordinators and their charity profiles: location, units per day, food accepted
+CHARITIES = [
+    ({"email": "kasia@warsawfoodbank.pl", "full_name": "Kasia Nowak", "organisation_name": "Warsaw Food Bank"},
+     {"lat": 52.2440, "lon": 21.0830, "daily_capacity": 80, "categories": ["bakery", "produce", "dairy"]}),
+    ({"email": "marek@caritas-warszawa.pl", "full_name": "Marek Zieliński", "organisation_name": "Caritas Warszawa"},
+     {"lat": 52.2370, "lon": 20.9600, "daily_capacity": 60, "categories": ["bakery", "prepared_meals", "dairy"]}),
+    ({"email": "ewa@soupkitchenmokotow.pl", "full_name": "Ewa Lewandowska", "organisation_name": "Soup Kitchen Mokotów"},
+     {"lat": 52.1930, "lon": 21.0250, "daily_capacity": 40, "categories": ["prepared_meals", "bakery", "produce"]}),
+    ({"email": "piotr@shelterbemowo.pl", "full_name": "Piotr Kamiński", "organisation_name": "Night Shelter Bemowo"},
+     {"lat": 52.2550, "lon": 20.9100, "daily_capacity": 50, "categories": ["produce", "bakery"]}),
+    ({"email": "ola@pantrytargowek.pl", "full_name": "Ola Wójcik", "organisation_name": "Pantry Targówek"},
+     {"lat": 52.2900, "lon": 21.0500, "daily_capacity": 30, "categories": ["dairy", "produce"]}),
+]
 
 def call(method, path, body=None, token=None):
     request = urllib.request.Request(API + path, method=method,
@@ -105,39 +124,69 @@ def seed_product(token, name, category, shelf, usual, today_multiple, rng):
     print(f"  {name}: {HISTORY_DAYS} days of history, today's delivery {round(normal * today_multiple)}")
 
 
-def main():
-    rng = random.Random(42)   # same demo data every time
-    status, _ = call("GET", "/offers")
-    if status not in (200, 401):
-        sys.exit(f"SurplusRoute is not reachable at {API} (HTTP {status}). Is `docker compose up` running?")
-    print("Signing in demo accounts...")
-    tokens = {a["email"]: sign_in(a) for a in ACCOUNTS}
-    manager = tokens["anna@mkcafe.pl"]
-
-    _, existing = call("GET", "/products", token=manager)
-    existing_names = {p["name"] for p in existing}
-    print(f"Creating products and {HISTORY_DAYS} days of sales for {STORE}...")
-    for name, category, shelf, usual, multiple in PRODUCTS:
-        if name in existing_names:
-            print(f"  {name}: already exists, skipped")
-            continue
-        seed_product(manager, name, category, shelf, usual, multiple, rng)
-
-    print("Waiting for forecast-service to process the events...")
+def wait_for_alerts(token, expected):
     alerts = []
     for _ in range(30):
         time.sleep(2)
-        _, alerts = call("GET", "/alerts?top=10", token=manager)
-        if len(alerts) >= 3:
+        _, alerts = call("GET", "/alerts?top=10", token=token)
+        if len(alerts) >= expected:
             break
-    print(f"\nSurplus alerts for {STORE}:")
-    for a in alerts:
-        print(f"  {a['name']:<22} stock {a['stock']:>4}  expected demand {a['expected_demand']:>6}"
-              f"  risk {round(a['score'] * 100)}%  ({a['forecast_method']})")
-    if not alerts:
-        print("  none yet - forecast-service may still be catching up; refresh the dashboard in a minute")
-    print(f"\nDone. Sign in at http://localhost:3000 as anna@mkcafe.pl (password: {PASSWORD}).")
+    return alerts
 
+
+def main():
+    publish_offers = "--publish-offers" in sys.argv
+    status, _ = call("GET", "/offers")
+    if status not in (200, 401):
+        sys.exit(f"SurplusRoute is not reachable at {API} (HTTP {status}). Is `docker compose up` running?")
+
+    print("Charities: accounts and profiles...")
+    for person, profile in CHARITIES:
+        account = {**person, "role": "charity_coordinator", "organisation_type": "charity"}
+        token = sign_in(account)
+        status, body = call("PUT", "/charities/me", {"name": person["organisation_name"], **profile}, token)
+        if status != 200:
+            sys.exit(f"Could not save the profile of {person['organisation_name']}: HTTP {status}: {body}")
+        print(f"  {person['organisation_name']}: {profile['daily_capacity']} units/day, {', '.join(profile['categories'])}")
+
+    for store in STORES:
+        name = store["account"]["organisation_name"]
+        token = sign_in(store["account"])
+        rng = random.Random(store["seed"])     # same demo data every time
+        _, existing = call("GET", "/products", token=token)
+        existing_names = {p["name"] for p in existing}
+        print(f"{name}: products and {HISTORY_DAYS} days of sales...")
+        for product in store["products"]:
+            if product[0] in existing_names:
+                print(f"  {product[0]}: already exists, skipped")
+                continue
+            seed_product(token, *product, rng)
+        expected = sum(1 for p in store["products"] if p[4] >= 2)
+        alerts = wait_for_alerts(token, expected)
+        print(f"  surplus alerts:")
+        for a in alerts:
+            print(f"    {a['name']:<22} stock {a['stock']:>4}  expected demand {a['expected_demand']:>6}"
+                  f"  risk {round(a['score'] * 100)}%  ({a['forecast_method']})")
+        if not alerts:
+            print("    none yet - forecast-service may still be catching up")
+        if publish_offers:
+            products = {p["id"]: p for p in call("GET", "/products", token=token)[1]}
+            _, offers = call("GET", "/offers", token=token)
+            offered = {o["product_id"] for o in offers if o["status"] in ("AVAILABLE", "CLAIMED")}
+            for a in alerts:
+                if a["product_id"] in offered:
+                    continue
+                status, offer = call("POST", "/offers", {
+                    "product_id": a["product_id"], "product_name": a["name"],
+                    "category": products[a["product_id"]]["category"],
+                    "quantity": max(1, round(a["expected_surplus"])),
+                    "expiry_date": (date.today() + timedelta(days=1)).isoformat(),
+                    "pickup_lat": store["pickup"][0], "pickup_lon": store["pickup"][1]}, token)
+                print(f"    offered {offer['quantity']} x {a['name']}" if status == 201 else
+                      f"    could not offer {a['name']}: HTTP {status}")
+
+    print(f"\nDone. Open http://localhost:3000 and sign in, for example as anna@mkcafe.pl "
+          f"or kasia@warsawfoodbank.pl (password: {PASSWORD}).")
 
 if __name__ == "__main__":
     main()
