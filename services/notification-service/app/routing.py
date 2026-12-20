@@ -21,6 +21,9 @@ def should_receive(event: dict, user: Subscriber) -> bool:
     store = data.get("organisation_id")
     is_charity = user.role == "charity_coordinator"
 
+    if user.role == "admin":                         # platform admin: live feed of the whole network
+        return event_type in FORWARDED_EVENTS
+
     if event_type == "surplus.detected":            # only the store's own staff
         return not is_charity and user.organisation_id == store
     if event_type == "offer.created":                # store staff + every charity (new pin on the map)

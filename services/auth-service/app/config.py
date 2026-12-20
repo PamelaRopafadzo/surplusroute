@@ -11,6 +11,10 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me-in-env"
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 60
+    # Platform admin, created on start-up if both are set (in .env, never in git).
+    # Admins cannot self-register.
+    admin_email: str | None = None
+    admin_password: str | None = None
 
 
 settings = Settings()

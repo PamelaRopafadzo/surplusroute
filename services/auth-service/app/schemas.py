@@ -1,4 +1,5 @@
 """Request and response shapes. Pydantic rejects invalid input with HTTP 422."""
+from datetime import datetime
 from enum import Enum
 
 from pydantic import BaseModel, EmailStr, Field
@@ -41,3 +42,20 @@ class UserOut(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class AdminUserOut(BaseModel):
+    id: str
+    email: str
+    full_name: str
+    role: str
+    organisation_id: str
+    organisation_name: str
+    created_at: datetime
+
+
+class AdminOrganisationOut(BaseModel):
+    id: str
+    name: str
+    type: str
+    user_count: int

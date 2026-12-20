@@ -7,19 +7,24 @@ from contextlib import asynccontextmanager
 import jwt
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models
 from app.config import settings
-from app.db import Base, engine, get_db
-from app.schemas import LoginRequest, RegisterRequest, TokenOut, UserOut
+from app import db as db_module
+from app.db import Base, get_db
+from app.schemas import (AdminOrganisationOut, AdminUserOut, LoginRequest, RegisterRequest,
+                         TokenOut, UserOut)
+from app.seed import seed_admin
 from app.security import create_access_token, decode_access_token, hash_password, verify_password
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)  # creates the tables on first start
+    Base.metadata.create_all(bind=db_module.engine)  # creates the tables on first start
+    with Session(db_module.engine) as session:
+        seed_admin(session, settings.admin_email, settings.admin_password)
     yield
 
 
@@ -84,3 +89,26 @@ def current_user(
 @app.get("/auth/me", response_model=UserOut, tags=["auth"])
 def me(user: models.User = Depends(current_user)) -> UserOut:
     return _user_out(user)
+
+
+def require_admin(user: models.User = Depends(current_user)) -> models.User:
+    if user.role != "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Admins only")
+    return user
+
+
+@app.get("/admin/organisations", response_model=list[AdminOrganisationOut], tags=["admin"])
+def list_organisations(db: Session = Depends(get_db), _: models.User = Depends(require_admin)):
+    rows = db.execute(
+        select(models.Organisation, func.count(models.User.id))
+        .outerjoin(models.User).group_by(models.Organisation.id).order_by(models.Organisation.name)
+    ).all()
+    return [AdminOrganisationOut(id=o.id, name=o.name, type=o.type, user_count=n) for o, n in rows]
+
+
+@app.get("/admin/users", response_model=list[AdminUserOut], tags=["admin"])
+def list_users(db: Session = Depends(get_db), _: models.User = Depends(require_admin)):
+    users = db.scalars(select(models.User).order_by(models.User.created_at.desc()))
+    return [AdminUserOut(id=u.id, email=u.email, full_name=u.full_name, role=u.role,
+                         organisation_id=u.organisation_id, organisation_name=u.organisation.name,
+                         created_at=u.created_at) for u in users]

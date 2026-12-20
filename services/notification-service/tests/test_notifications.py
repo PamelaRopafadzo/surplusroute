@@ -3,7 +3,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from app.hub import hub
-from app.routing import Subscriber, should_receive
+from app.routing import FORWARDED_EVENTS, Subscriber, should_receive
 from tests.conftest import token
 
 STORE = Subscriber("anna", "manager", "org-bakery")
@@ -11,6 +11,7 @@ STORE_STAFF = Subscriber("tom", "staff", "org-bakery")
 OTHER_STORE = Subscriber("ola", "manager", "org-cafe")
 FOODBANK = Subscriber("kasia", "charity_coordinator", "org-foodbank")
 SHELTER = Subscriber("piotr", "charity_coordinator", "org-shelter")
+ADMIN = Subscriber("root", "admin", "org-platform")
 
 
 def event(event_type, **data):
@@ -69,3 +70,9 @@ def test_health_reports_open_connections(client):
     with client.websocket_connect(f"/ws?token={token()}") as ws:
         ws.receive_json()
         assert client.get("/health").json()["connections"] == 1
+
+
+def test_admin_receives_every_forwarded_event_but_nothing_else():
+    for event_type in FORWARDED_EVENTS:
+        assert should_receive({"event_type": event_type, "data": {"organisation_id": "org-bakery"}}, ADMIN)
+    assert not should_receive({"event_type": "stock.updated", "data": {}}, ADMIN)
