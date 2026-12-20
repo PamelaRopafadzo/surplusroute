@@ -27,3 +27,12 @@ routing-service listens to `charity.updated` (where each charity is), `offer.cla
 4. For up to 7 stops brute force is also run; it wins when 2-opt gets stuck under a tight deadline (the limitation shown in M2).
 
 The route, with arrival times and the road path, is published as `route.planned` and shown on the charity's map. Tests reproduce both M2 cases: 11.73 km → 11.23 km with loose deadlines, and 2-opt stuck at 11.73 km with a tight deadline where brute force finds 11.23 km.
+
+
+## Service discovery (M6)
+
+On start-up the service registers itself in Consul (`app/discovery.py`): its address, a health check on `/health` every 5 seconds and its gateway routes as tags. Traefik routes to it only while that check passes, and it removes itself from Consul when it stops. Without `CONSUL_URL` (tests, running on its own) registration is skipped.
+
+## Events that cannot be processed (M5)
+
+If processing an event fails, it is retried once; if it fails again it is moved to the `surplus.dead-letters` queue with the error, instead of being dropped. `python scripts/dead_letters.py` lists them; `--replay` sends them back after a fix.

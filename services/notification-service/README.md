@@ -38,3 +38,8 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 python -m pytest
 ```
+
+
+## Service discovery (M6)
+
+On start-up the service registers itself in Consul (`app/discovery.py`): its address, a health check on `/health` every 5 seconds and its gateway routes as tags. Traefik routes to it only while that check passes, and it removes itself from Consul when it stops. Without `CONSUL_URL` (tests, running on its own) registration is skipped.

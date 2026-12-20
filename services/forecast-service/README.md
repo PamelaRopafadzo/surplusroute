@@ -7,6 +7,7 @@ Sales forecasting (M2, algorithm 6.1) and surplus risk scores with top-k alerts 
 | `POST /forecasts/preview` | Forecast from a list of daily sales (try it in `/docs`) |
 | `POST /risk/preview` | Score a list of products and return the k riskiest, with alerts |
 | `GET /alerts?top=10` | The riskiest products of the logged-in user's organisation (JWT required) |
+| `GET /forecasts` | Every product of the user's organisation: last 28 days of sales, 3-day forecast and the change against the week before, for the dashboard charts (M6) |
 | `GET /health` | Health check |
 
 ## How the forecast works
@@ -45,3 +46,12 @@ python -m pytest
 
 ## Run with Docker
 From the repository root: `docker compose up -d --build forecast-service`, then open http://localhost:8003/docs.
+
+
+## Service discovery (M6)
+
+On start-up the service registers itself in Consul (`app/discovery.py`): its address, a health check on `/health` every 5 seconds and its gateway routes as tags. Traefik routes to it only while that check passes, and it removes itself from Consul when it stops. Without `CONSUL_URL` (tests, running on its own) registration is skipped.
+
+## Events that cannot be processed (M5)
+
+If processing an event fails, it is retried once; if it fails again it is moved to the `surplus.dead-letters` queue with the error, instead of being dropped. `python scripts/dead_letters.py` lists them; `--replay` sends them back after a fix.

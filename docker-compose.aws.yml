@@ -1,0 +1,33 @@
+# AWS override: serve the app on port 80 of the server.
+#   docker compose -f docker-compose.yml -f docker-compose.aws.yml up -d --build
+# The server's security group opens only port 80, so the other published ports
+# (databases, RabbitMQ, Consul, Traefik's dashboard) stay unreachable from outside.
+services:
+  gateway:
+    ports:
+      - "80:80"
+    restart: unless-stopped
+  postgres:
+    restart: unless-stopped
+  rabbitmq:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  consul:
+    restart: unless-stopped
+  auth-service:
+    restart: unless-stopped
+  inventory-service:
+    restart: unless-stopped
+  forecast-service:
+    restart: unless-stopped
+  donation-service:
+    restart: unless-stopped
+  notification-service:
+    restart: unless-stopped
+  matching-service:
+    restart: unless-stopped
+  routing-service:
+    restart: unless-stopped
+  frontend:
+    restart: unless-stopped
