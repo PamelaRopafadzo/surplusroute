@@ -82,11 +82,35 @@ def test_only_charities_accepting_the_category_are_matched(db):
     assert _matched(pub, event["data"]["offer_id"]) == ["wola"]
 
 
-def test_charities_outside_the_radius_are_ignored(db):
-    _charities(db, FAR)
-    pub, event = FakePublisher(), _offer_event()
+def test_far_charities_are_not_planned_but_used_as_a_last_resort(db):
+    _charities(db, FAR, BEMOWO)
+    pub, event = FakePublisher(), _offer_event()                  # bakery: only FAR accepts it, 30 km away
     handle_event(db, event, pub, TODAY)
-    assert _matched(pub, event["data"]["offer_id"]) == []        # nobody fits: shown to every charity
+    assert _matched(pub, event["data"]["offer_id"]) == ["far"]
+    assert pub.sent[-1][1]["data"]["plan"][0]["units"] == 0      # shown, not planned
+
+
+def test_offer_nobody_accepts_is_shown_to_everyone(db):
+    _charities(db, BEMOWO)                                        # produce only
+    pub, event = FakePublisher(), _offer_event(category="meat_fish")
+    handle_event(db, event, pub, TODAY)
+    assert _matched(pub, event["data"]["offer_id"]) == []
+
+
+def test_when_capacity_runs_out_the_offer_still_goes_to_charities_that_accept_it(db):
+    """Found with the demo data: big bakery offers used up the capacity of the only two charities
+    taking prepared meals, and a quiche offer was then shown to charities that cannot use it."""
+    soup = dict(WOLA, organisation_id="soup", lat=52.2290, lon=21.0130, daily_capacity=10,
+                categories="prepared_meals,bakery")
+    _charities(db, soup, PRAGA)
+    pub = FakePublisher()
+    bread = _offer_event(quantity=10)                             # fills the soup kitchen's capacity
+    handle_event(db, bread, pub, TODAY)
+    handle_event(db, _offer_event("offer.claimed", offer_id=bread["data"]["offer_id"], quantity=10,
+                                  claimed_by="soup"), pub, TODAY)
+    quiche = _offer_event(category="prepared_meals", quantity=16)
+    handle_event(db, quiche, pub, TODAY)
+    assert _matched(pub, quiche["data"]["offer_id"]) == ["soup"]  # not Praga, which does not take meals
 
 
 def test_offer_without_pickup_location_is_not_matched(db):

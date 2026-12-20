@@ -9,7 +9,7 @@ It stores each charity's **profile** (location, daily capacity, accepted food) a
 1. `offer.created`, `offer.claimed` and `offer.cancelled` events keep a copy of the open offers and of the units each charity has claimed today.
 2. For every open offer the k-d tree finds compatible charities within 15 km and keeps the 5 nearest.
 3. Min-cost max-flow shares **all** open offers among them within each charity's free capacity, at the lowest total unit-kilometres.
-4. `offer.matched` is published for every offer whose charities changed. If nobody fits (empty list), every charity may see the offer, so food is never hidden.
+4. `offer.matched` is published for every offer whose charities changed. If capacity has run out, the offer still goes to the nearest charities that accept that food (planned units 0), so food is never hidden; only if no charity accepts that food at all is it shown to everyone (empty list).
 
 Saving a charity profile also re-matches open offers.
 

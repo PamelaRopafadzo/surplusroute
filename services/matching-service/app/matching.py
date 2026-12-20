@@ -6,8 +6,9 @@
 2. Min-cost max-flow shares all open offers among those charities, using each
    charity's free capacity for today (daily capacity minus units claimed).
 3. An offer is shown to the charities that receive part of it in the plan.
-   If no charity can take it, it is shown to every charity so that food is
-   not wasted just because matching found nobody.
+   If capacity runs out, it is shown to the nearest charities that accept that
+   food anyway (first within the radius, otherwise anywhere), so that food is
+   never hidden. Only if no charity accepts that food is it shown to everyone.
 """
 import json
 from datetime import date
@@ -42,17 +43,24 @@ def plan(db: Session, today: date) -> dict[str, list[dict]]:
     tree = KDTree([(cid, project(c.lat, c.lon)) for cid, c in charities.items()])
 
     distances: dict[tuple[str, str], float] = {}
+    fallback: dict[str, list[tuple[float, str]]] = {}
     for o in offers:
-        nearby = tree.within(project(o.pickup_lat, o.pickup_lon), settings.radius_km)
-        compatible = [(km, cid) for km, cid in nearby if o.category in charities[cid].categories.split(",")]
+        accepts = lambda cid: o.category in charities[cid].categories.split(",")
+        here = project(o.pickup_lat, o.pickup_lon)
+        compatible = [(km, cid) for km, cid in tree.within(here, settings.radius_km) if accepts(cid)]
         for km, cid in compatible[:settings.max_candidates]:
             distances[(o.offer_id, cid)] = round(km, 3)
+        if not compatible:            # nobody nearby takes this food: the nearest ones that do, at any distance
+            compatible = [(km, cid) for km, cid in tree.nearest(here, len(charities)) if accepts(cid)]
+        fallback[o.offer_id] = compatible[:settings.max_candidates]
 
     flows, _, _ = assign({o.offer_id: o.quantity for o in offers}, capacities, distances)
     result: dict[str, list[dict]] = {o.offer_id: [] for o in offers}
     for (offer_id, cid), units in flows.items():
         result[offer_id].append({"charity_id": cid, "units": units, "km": distances[(offer_id, cid)]})
-    for entries in result.values():
+    for offer_id, entries in result.items():
+        if not entries:               # no capacity left (or too far): still show it to charities that accept it
+            entries.extend({"charity_id": cid, "units": 0, "km": round(km, 3)} for km, cid in fallback[offer_id])
         entries.sort(key=lambda e: e["km"])
     return result
 
@@ -71,7 +79,7 @@ def rematch(db: Session, publisher: Publisher, today: date | None = None) -> lis
         changed.append(offer_id)
         publish_safely(publisher, "offer.matched", build_event("offer.matched", {
             **offer_data(offer),
-            "charity_ids": charity_ids,       # empty list = nobody fits, so every charity may see it
+            "charity_ids": charity_ids,       # empty only if no charity accepts this food: then everyone sees it
             "plan": entries,
         }))
     db.commit()
