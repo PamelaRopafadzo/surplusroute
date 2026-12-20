@@ -36,8 +36,8 @@ class StockEvent(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     product_id: Mapped[str] = mapped_column(ForeignKey("products.id"), index=True)
     organisation_id: Mapped[str] = mapped_column(String(36), index=True)
-    type: Mapped[str] = mapped_column(String(20))      # STOCK_IN, SALE or WASTE
-    quantity: Mapped[int] = mapped_column(Integer)     # signed: + for STOCK_IN, - for SALE and WASTE
+    type: Mapped[str] = mapped_column(String(20))      # STOCK_IN, SALE, WASTE or DONATION
+    quantity: Mapped[int] = mapped_column(Integer)     # signed: + for STOCK_IN, - for the others
     expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     recorded_by: Mapped[str] = mapped_column(String(36))
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
@@ -52,3 +52,10 @@ class StockSnapshot(Base):
     stock: Mapped[int] = mapped_column(Integer)
     last_event_id: Mapped[int] = mapped_column(Integer)  # events up to and including this id are counted
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class ProcessedEvent(Base):
+    """Event ids already handled, so a redelivered pickup.completed is not counted twice."""
+    __tablename__ = "processed_events"
+
+    event_id: Mapped[str] = mapped_column(String(36), primary_key=True)

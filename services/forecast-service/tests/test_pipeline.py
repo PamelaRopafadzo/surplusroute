@@ -98,3 +98,14 @@ def test_new_product_without_history_is_not_flagged(db, publisher):
                                                   expiry=TODAY + timedelta(days=1)), publisher)
     assert result == "updated"
     assert publisher.sent == []
+
+
+def test_donating_the_surplus_clears_the_alert(db, publisher):
+    stock = seed_sales(db, publisher, "bread", per_day=5, days=14)
+    handle_stock_updated(db, stock_event("STOCK_IN", 60, stock + 60, expiry=TODAY + timedelta(days=1)), publisher)
+    publisher.sent.clear()
+    # a charity collected 52 loaves (M4: inventory-service records them as a DONATION)
+    result = handle_stock_updated(db, stock_event("DONATION", -52, stock + 8), publisher)
+    assert result == "cleared"
+    routing_key, payload = publisher.sent[0]
+    assert routing_key == "surplus.cleared" and payload["data"]["product_id"] == "bread"

@@ -20,9 +20,10 @@ def event(event_type, **data):
 
 
 def test_surplus_alert_goes_only_to_the_store():
-    e = event("surplus.detected")
-    assert should_receive(e, STORE) and should_receive(e, STORE_STAFF)
-    assert not should_receive(e, OTHER_STORE) and not should_receive(e, FOODBANK)
+    for event_type in ("surplus.detected", "surplus.cleared"):
+        e = event(event_type)
+        assert should_receive(e, STORE) and should_receive(e, STORE_STAFF)
+        assert not should_receive(e, OTHER_STORE) and not should_receive(e, FOODBANK)
 
 
 def test_new_offer_goes_only_to_the_store_until_it_is_matched():

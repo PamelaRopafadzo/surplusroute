@@ -38,3 +38,8 @@ python -m pytest
 
 ## Run with Docker
 From the repository root: `docker compose up -d --build inventory-service`, then open http://localhost:8002/docs.
+
+
+## Donations (M4)
+
+inventory-service listens to `pickup.completed`. Collected food is recorded as a `DONATION` stock event (never taking stock below zero, and counted once even if the event is delivered twice) and announced with `stock.updated`, so forecast-service recalculates and publishes `surplus.cleared` when the product is no longer at risk.

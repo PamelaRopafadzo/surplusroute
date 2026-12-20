@@ -5,7 +5,7 @@ never show a user something the REST APIs would hide from them.
 """
 from dataclasses import dataclass
 
-FORWARDED_EVENTS = ("surplus.detected", "offer.created", "offer.matched", "offer.claimed",
+FORWARDED_EVENTS = ("surplus.detected", "surplus.cleared", "offer.created", "offer.matched", "offer.claimed",
                     "offer.cancelled", "pickup.completed", "route.planned")
 
 
@@ -25,7 +25,7 @@ def should_receive(event: dict, user: Subscriber) -> bool:
     if user.role == "admin":                         # platform admin: live feed of the whole network
         return event_type in FORWARDED_EVENTS
 
-    if event_type == "surplus.detected":            # only the store's own staff
+    if event_type in ("surplus.detected", "surplus.cleared"):   # only the store's own staff
         return not is_charity and user.organisation_id == store
     if event_type == "offer.created":                # store staff only; charities get the pin with offer.matched
         return not is_charity and user.organisation_id == store

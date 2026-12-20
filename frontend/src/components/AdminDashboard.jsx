@@ -4,6 +4,7 @@ import { useLiveEvents } from "../useLiveEvents.js";
 
 const EVENT_LABELS = {
   "surplus.detected": "Surplus alert",
+  "surplus.cleared": "Alert cleared",
   "offer.created": "Offer published",
   "offer.matched": "Offer matched",
   "offer.cancelled": "Offer cancelled",

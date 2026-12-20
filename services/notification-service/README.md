@@ -11,7 +11,7 @@ Live updates for SurplusRoute dashboards and the charity map, over WebSockets. I
 
 | Event | Received by |
 |---|---|
-| `surplus.detected` | Staff of the store the product belongs to |
+| `surplus.detected`, `surplus.cleared` | Staff of the store the product belongs to |
 | `offer.created` | That store only |
 | `offer.matched` | That store, and the charities matching-service chose (every charity if nobody fits) |
 | `offer.claimed`, `offer.cancelled` | That store, and every charity (the pin changes or disappears) |

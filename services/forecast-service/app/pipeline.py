@@ -88,4 +88,10 @@ def handle_stock_updated(db: Session, event: dict, publisher: Publisher, today: 
             "expiry_date": product.expiry_date.isoformat() if product.expiry_date else None,
         }))
         return "alert"
+    if was_alert and not record.alert:   # e.g. the surplus was donated: tell the store the alert is gone
+        publish_safely(publisher, "surplus.cleared", build_event("surplus.cleared", {
+            "organisation_id": record.organisation_id, "product_id": record.product_id,
+            "product_name": record.name, "stock": record.stock, "risk_score": record.score,
+        }))
+        return "cleared"
     return "updated"

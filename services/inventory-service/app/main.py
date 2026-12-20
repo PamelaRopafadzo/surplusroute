@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import models
+from app import consumer, models
 from app.auth import CurrentUser, current_user, require_roles
 from app.config import settings
 from app.db import Base, engine, get_db
@@ -23,7 +23,12 @@ SIGN = {"STOCK_IN": 1, "SALE": -1, "WASTE": -1}
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    stop = None
+    if settings.consume_events:
+        _, stop = consumer.start()
     yield
+    if stop:
+        stop.set()
 
 
 app = FastAPI(title=settings.service_name, version=settings.service_version, lifespan=lifespan)

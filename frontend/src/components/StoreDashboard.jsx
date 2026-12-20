@@ -33,6 +33,10 @@ export default function StoreDashboard({ token, user }) {
       setMessage(`Surplus alert: ${event.data.product_name} (risk ${Math.round(event.data.risk_score * 100)}%)`);
       load().catch(() => {});
     }
+    if (event.event_type === "surplus.cleared") {
+      setMessage(`Alert cleared: ${event.data.product_name} is no longer at risk`);
+      load().catch(() => {});
+    }
     if (["offer.claimed", "pickup.completed"].includes(event.event_type)) load().catch(() => {});
   });
 
