@@ -9,6 +9,13 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
+      "/api/health/auth": { target: "http://localhost:8001", rewrite: () => "/health" },
+      "/api/health/inventory": { target: "http://localhost:8002", rewrite: () => "/health" },
+      "/api/health/forecast": { target: "http://localhost:8003", rewrite: () => "/health" },
+      "/api/health/donation": { target: "http://localhost:8004", rewrite: () => "/health" },
+      "/api/health/notification": { target: "http://localhost:8005", rewrite: () => "/health" },
+      "/api/health/matching": { target: "http://localhost:8006", rewrite: () => "/health" },
+      "/api/health/routing": { target: "http://localhost:8007", rewrite: () => "/health" },
       "/api/auth": { target: "http://localhost:8001", rewrite: (p) => p.replace(/^\/api/, "") },
       "/api/admin": { target: "http://localhost:8001", rewrite: (p) => p.replace(/^\/api/, "") },
       "/api/products": { target: "http://localhost:8002", rewrite: (p) => p.replace(/^\/api/, "") },

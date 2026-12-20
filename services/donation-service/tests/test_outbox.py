@@ -52,3 +52,9 @@ def test_waiting_events_keep_their_order(client, publisher):
     ids = [p["event_id"] for _, p in publisher.sent]
     stored = [json.loads(r.payload)["event_id"] for r in _rows(client)]
     assert ids == stored
+
+
+def test_health_reports_waiting_events(client):
+    app.dependency_overrides[get_publisher] = lambda: BrokenPublisher()
+    do_action(client)
+    assert client.get("/health").json()["outbox_waiting"] == 1

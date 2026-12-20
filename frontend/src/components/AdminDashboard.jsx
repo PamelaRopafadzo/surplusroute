@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useLiveEvents } from "../useLiveEvents.js";
+import SystemStatus from "./SystemStatus.jsx";
 
 const EVENT_LABELS = {
   "surplus.detected": "Surplus alert",
@@ -65,6 +66,8 @@ export default function AdminDashboard({ token }) {
           </div>
         ))}
       </div>
+
+      <SystemStatus />
 
       <div className="two-col">
         <section className="card">

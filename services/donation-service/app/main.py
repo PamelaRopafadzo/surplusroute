@@ -39,8 +39,10 @@ app = FastAPI(title=settings.service_name, version=settings.service_version, lif
 
 
 @app.get("/health", tags=["health"])
-def health() -> dict:
-    return {"status": "ok", "service": settings.service_name, "version": settings.service_version}
+def health(db: Session = Depends(get_db)) -> dict:
+    """Also reports events waiting in the outbox: above 0 means RabbitMQ is not accepting them right now."""
+    return {"status": "ok", "service": settings.service_name, "version": settings.service_version,
+            "outbox_waiting": outbox.pending(db)}
 
 
 def _emit(db: Session, publisher: Publisher, routing_key: str, offer: models.Offer) -> None:

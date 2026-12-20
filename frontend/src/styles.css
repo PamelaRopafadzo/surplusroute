@@ -110,3 +110,12 @@ button.link:hover { text-decoration: underline; }
 .route li.late { color: #b91c1c; }
 .stop-label { background: #2563eb; color: #fff; border: none; border-radius: 9999px; padding: 0 6px; font-weight: 700; }
 .stop-label::before { display: none; }
+
+/* ---------- system status ---------- */
+.status-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.status { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid #f3f4f6; border-radius: 8px; font-size: 14px; }
+.status .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: #d1d5db; flex-shrink: 0; }
+.status.up .dot { background: #16a34a; }
+.status.warn .dot { background: #f59e0b; }
+.status.down .dot { background: #dc2626; }
+.status.down { background: #fef2f2; }

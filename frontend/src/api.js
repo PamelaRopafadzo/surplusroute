@@ -37,16 +37,28 @@ export class ApiError extends Error {
   }
 }
 
+const UNAVAILABLE = "This part of SurplusRoute is temporarily unavailable. Please try again in a moment.";
+
 export async function api(path, { token, method = "GET", body } = {}) {
-  const response = await fetch(`/api${path}`, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "Cannot reach SurplusRoute. Check your internet connection and try again.");
+  }
   const data = await response.json().catch(() => null);
+  if ([502, 503, 504].includes(response.status)) throw new ApiError(response.status, UNAVAILABLE);
+  if (response.status === 401 && token) {
+    try { localStorage.removeItem("surplusroute.token"); } catch { /* ignore */ }
+    throw new ApiError(401, "Your session has expired. Please sign in again.");
+  }
   if (!response.ok) {
     const detail = Array.isArray(data?.detail) ? data.detail.map((d) => d.msg).join(", ") : data?.detail;
     throw new ApiError(response.status, detail || `Request failed (${response.status})`);
