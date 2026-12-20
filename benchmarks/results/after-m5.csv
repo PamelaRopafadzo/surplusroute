@@ -1,0 +1,31 @@
+# after-m5, 2026-12-20 16:19, Linux, 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz, Python 3.10.12
+benchmark,size,median_s,max_s,runs,details
+matching.plan,100x50,0.0416,0.0495,5,"{""offers_with_planned_units"": 64}"
+matching.plan,250x100,0.0926,0.1521,5,"{""offers_with_planned_units"": 132}"
+matching.plan,500x200,0.3546,0.4242,5,"{""offers_with_planned_units"": 275}"
+matching.plan,1000x400,1.6678,1.6835,3,"{""offers_with_planned_units"": 555}"
+kdtree.nearest5 x500,200,0.0093,0.0257,3,"{""linear_scan_s"": 0.0225, ""speedup"": 2.4}"
+kdtree.nearest5 x500,1000,0.0106,0.0106,3,"{""linear_scan_s"": 0.1325, ""speedup"": 12.5}"
+kdtree.nearest5 x500,10000,0.0142,0.0144,3,"{""linear_scan_s"": 2.5124, ""speedup"": 176.4}"
+flow.assign,100x50,0.0181,0.0187,3,"{""edges"": 500, ""unit_km"": 7169, ""unplaced"": 3054, ""greedy_unit_km"": 10811, ""greedy_unplaced"": 3159}"
+flow.assign,250x100,0.0874,0.1058,3,"{""edges"": 1250, ""unit_km"": 9806, ""unplaced"": 9787, ""greedy_unit_km"": 17511, ""greedy_unplaced"": 9883}"
+flow.assign,500x200,0.4264,0.4451,3,"{""edges"": 2500, ""unit_km"": 13129, ""unplaced"": 18064, ""greedy_unit_km"": 25605, ""greedy_unplaced"": 18239}"
+flow.assign,1000x400,1.8736,2.1078,3,"{""edges"": 5000, ""unit_km"": 19127, ""unplaced"": 36688, ""greedy_unit_km"": 32991, ""greedy_unplaced"": 37009}"
+road network load,19848 nodes,0.1937,0.3548,3,
+dijkstra full graph x10,19848 nodes,0.0223,0.025,3,
+travel-time matrix,3 points,0.0453,0.0484,3,
+travel-time matrix,6 points,0.1312,0.1327,3,
+travel-time matrix,10 points,0.2243,0.2899,3,
+travel-time matrix,25 points,0.5704,0.6448,3,
+2-opt vs brute force,4 stops,0.0,0.0,5,"{""brute_force_s"": 0.0001, ""mean_gap_pct"": 0.0, ""worst_gap_pct"": 0.0}"
+2-opt vs brute force,5 stops,0.0001,0.0001,5,"{""brute_force_s"": 0.0005, ""mean_gap_pct"": 0.35, ""worst_gap_pct"": 3.47}"
+2-opt vs brute force,6 stops,0.0001,0.0001,5,"{""brute_force_s"": 0.0038, ""mean_gap_pct"": 0.3, ""worst_gap_pct"": 2.72}"
+2-opt vs brute force,7 stops,0.0002,0.0002,5,"{""brute_force_s"": 0.0308, ""mean_gap_pct"": 1.43, ""worst_gap_pct"": 6.69}"
+2-opt vs brute force,8 stops,0.0002,0.0003,5,"{""brute_force_s"": 0.1966, ""mean_gap_pct"": 2.63, ""worst_gap_pct"": 7.27}"
+plan_route,10 stops,0.0004,0.0004,5,
+plan_route,15 stops,0.001,0.0011,5,
+plan_route,20 stops,0.0014,0.0017,5,
+plan_route,25 stops,0.0051,0.0053,5,
+forecast_sales,28 days,0.003,0.0043,5,"{""method"": ""holt_winters"", ""validation_mae"": 2.952, ""baseline_mae"": 5.236}"
+forecast_sales,90 days,0.0084,0.0086,5,"{""method"": ""holt_winters"", ""validation_mae"": 2.727, ""baseline_mae"": 4.979}"
+forecast_sales,365 days,0.0323,0.0339,5,"{""method"": ""holt_winters"", ""validation_mae"": 4.965, ""baseline_mae"": 6.192}"

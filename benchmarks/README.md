@@ -24,5 +24,24 @@ Random offers and charities are spread over most of Warsaw (lat 52.10-52.36,
 lon 20.85-21.20). Offers total about 2.6 times the charities' daily capacity,
 so the matching tests are a busy day, not an easy one.
 
-`results/baseline.csv` was measured before the M5 optimisations, on a laptop
-with an Intel Core i5-1135G7 and Python 3.10.
+## Results (laptop: Intel Core i5-1135G7, Python 3.10)
+
+| File | What |
+|---|---|
+| `results/baseline.csv` | everything, before the M5 optimisations |
+| `results/after-m5.csv` | everything, after them |
+| `results/matching-old-vs-new.csv` | matching only, old and new code run back to back twice |
+
+The laptop was in use during the runs, so timings move by up to about 30%
+between runs; code that did not change (the travel-time matrix, for example)
+also came out faster in the second full run. For that reason the matching
+speed-up is taken from the back-to-back runs:
+
+| Offers x charities | Old code (2 runs) | New code (2 runs) |
+|---|---|---|
+| 100 x 50 | 0.038-0.044 s | 0.024-0.026 s |
+| 250 x 100 | 0.185-0.188 s | 0.103-0.107 s |
+| 500 x 200 | 0.76-0.93 s (max 1.07 s) | 0.42-0.47 s (max 0.55 s) |
+| 1000 x 400 | 3.3-3.8 s | 1.65-2.97 s |
+
+Both versions find exactly the same plan (same unit-km and food left unplaced).
