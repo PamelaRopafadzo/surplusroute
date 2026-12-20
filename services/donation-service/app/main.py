@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app import consumer, models, outbox
 from app.auth import CurrentUser, current_user, require_roles
 from app.config import settings
+from app.discovery import Registrar, traefik_tags
 from app.db import Base, SessionLocal, engine, get_db
 from app.events import Publisher, RabbitPublisher, build_event
 from app.matches import planned_units, visible_to_charity
@@ -24,13 +25,19 @@ def get_publisher() -> Publisher:
     return _publisher
 
 
+# Gateway routes, published in Consul for Traefik (M6)
+registrar = Registrar(settings.service_name, traefik_tags("donation", "PathPrefix(`/api/offers`)"))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
     stops = []
     if settings.consume_events:
         stops = [consumer.start()[1], outbox.start_relay(SessionLocal, RabbitPublisher)[1]]
+    registrar.start()
     yield
+    registrar.stop()
     for stop in stops:
         stop.set()
 

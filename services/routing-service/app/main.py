@@ -13,6 +13,7 @@ from app import consumer, models
 from app.auth import CurrentUser, current_user, require_roles
 from app.cache import MatrixCache
 from app.config import settings
+from app.discovery import Registrar, traefik_tags
 from app.db import Base, engine, get_db
 from app.graph import load_network
 from app.schemas import TravelTimeRequest, TravelTimeResponse
@@ -43,6 +44,11 @@ def travel_matrix(points, network, cache):
     return minutes, paths, False
 
 
+# Gateway routes, published in Consul for Traefik (M6)
+registrar = Registrar(settings.service_name, traefik_tags(
+    "routing", "PathPrefix(`/api/travel-times`) || PathPrefix(`/api/routes`)"))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
@@ -50,7 +56,9 @@ async def lifespan(_: FastAPI):
     stop = None
     if settings.consume_events:
         _, stop = consumer.start()
+    registrar.start()
     yield
+    registrar.stop()
     if stop:
         stop.set()
 

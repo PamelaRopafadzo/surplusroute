@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.config import settings
+from app.discovery import Registrar, traefik_tags
 from app import db as db_module
 from app.db import Base, get_db
 from app.schemas import (AdminOrganisationOut, AdminUserOut, LoginRequest, RegisterRequest,
@@ -20,12 +21,18 @@ from app.seed import seed_admin
 from app.security import create_access_token, decode_access_token, hash_password, verify_password
 
 
+# Gateway routes, published in Consul for Traefik (M6)
+registrar = Registrar(settings.service_name, traefik_tags("auth", "PathPrefix(`/api/auth`) || PathPrefix(`/api/admin`)"))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=db_module.engine)  # creates the tables on first start
     with Session(db_module.engine) as session:
         seed_admin(session, settings.admin_email, settings.admin_password)
+    registrar.start()
     yield
+    registrar.stop()
 
 
 app = FastAPI(title=settings.service_name, version=settings.service_version, lifespan=lifespan)

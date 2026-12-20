@@ -48,11 +48,26 @@ services:
       timeout: 3s
       retries: 10
 
+  consul:
+    image: hashicorp/consul:1.20
+    container_name: surplusroute-consul
+    # development mode: one agent, no persistence (services re-register every 10 s)
+    command: agent -dev -client=0.0.0.0 -ui -log-level=warn
+    ports:
+      - "8500:8500"     # Consul UI and API: http://localhost:8500
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   auth-service:
     build: ./services/auth-service
     container_name: surplusroute-auth
     environment:
       SERVICE_NAME: auth-service
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: auth-service
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/auth_db
       JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
@@ -60,138 +75,115 @@ services:
     ports:
       - "8001:8000"     # http://localhost:8001/docs
     depends_on:
+      consul:
+        condition: service_healthy
       postgres:
         condition: service_healthy
-    labels:
-      - traefik.enable=true
-      - "traefik.http.routers.auth.rule=PathPrefix(`/api/auth`) || PathPrefix(`/api/admin`)"
-      - traefik.http.services.auth.loadbalancer.server.port=8000
-      - traefik.http.routers.auth.middlewares=strip-api@docker
-      - "traefik.http.routers.auth-health.rule=Path(`/api/health/auth`)"
-      - traefik.http.routers.auth-health.service=auth
-      - traefik.http.routers.auth-health.middlewares=auth-health
-      - traefik.http.middlewares.auth-health.replacepath.path=/health
+
   inventory-service:
     build: ./services/inventory-service
     container_name: surplusroute-inventory
     environment:
       SERVICE_NAME: inventory-service
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: inventory-service
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/inventory_db
       JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
     ports:
       - "8002:8000"     # http://localhost:8002/docs
     depends_on:
+      consul:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    labels:
-      - traefik.enable=true
-      - "traefik.http.routers.inventory.rule=PathPrefix(`/api/products`) || PathPrefix(`/api/stock-events`)"
-      - traefik.http.services.inventory.loadbalancer.server.port=8000
-      - traefik.http.routers.inventory.middlewares=strip-api@docker
-      - "traefik.http.routers.inventory-health.rule=Path(`/api/health/inventory`)"
-      - traefik.http.routers.inventory-health.service=inventory
-      - traefik.http.routers.inventory-health.middlewares=inventory-health
-      - traefik.http.middlewares.inventory-health.replacepath.path=/health
+
   forecast-service:
     build: ./services/forecast-service
     container_name: surplusroute-forecast
     environment:
       SERVICE_NAME: forecast-service
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: forecast-service
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/forecast_db
       JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
     ports:
       - "8003:8000"     # http://localhost:8003/docs
     depends_on:
+      consul:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    labels:
-      - traefik.enable=true
-      - "traefik.http.routers.forecast.rule=PathPrefix(`/api/alerts`)"
-      - traefik.http.services.forecast.loadbalancer.server.port=8000
-      - traefik.http.routers.forecast.middlewares=strip-api@docker
-      - "traefik.http.routers.forecast-health.rule=Path(`/api/health/forecast`)"
-      - traefik.http.routers.forecast-health.service=forecast
-      - traefik.http.routers.forecast-health.middlewares=forecast-health
-      - traefik.http.middlewares.forecast-health.replacepath.path=/health
+
   donation-service:
     build: ./services/donation-service
     container_name: surplusroute-donation
     environment:
       SERVICE_NAME: donation-service
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: donation-service
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/donation_db
       JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
     ports:
       - "8004:8000"     # http://localhost:8004/docs
     depends_on:
+      consul:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    labels:
-      - traefik.enable=true
-      - "traefik.http.routers.donation.rule=PathPrefix(`/api/offers`)"
-      - traefik.http.services.donation.loadbalancer.server.port=8000
-      - traefik.http.routers.donation.middlewares=strip-api@docker
-      - "traefik.http.routers.donation-health.rule=Path(`/api/health/donation`)"
-      - traefik.http.routers.donation-health.service=donation
-      - traefik.http.routers.donation-health.middlewares=donation-health
-      - traefik.http.middlewares.donation-health.replacepath.path=/health
+
   notification-service:
     build: ./services/notification-service
     container_name: surplusroute-notification
     environment:
       SERVICE_NAME: notification-service
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: notification-service
       JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
     ports:
       - "8005:8000"     # ws://localhost:8005/ws?token=...
     depends_on:
+      consul:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    labels:
-      - traefik.enable=true
-      - "traefik.http.routers.notification.rule=PathPrefix(`/ws`)"
-      - traefik.http.services.notification.loadbalancer.server.port=8000
-      - "traefik.http.routers.notification-health.rule=Path(`/api/health/notification`)"
-      - traefik.http.routers.notification-health.service=notification
-      - traefik.http.routers.notification-health.middlewares=notification-health
-      - traefik.http.middlewares.notification-health.replacepath.path=/health
+
   matching-service:
     build: ./services/matching-service
     container_name: surplusroute-matching
     environment:
       SERVICE_NAME: matching-service
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: matching-service
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/matching_db
       JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
     ports:
       - "8006:8000"     # http://localhost:8006/docs
     depends_on:
+      consul:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    labels:
-      - traefik.enable=true
-      - "traefik.http.routers.matching.rule=PathPrefix(`/api/charities`)"
-      - traefik.http.services.matching.loadbalancer.server.port=8000
-      - traefik.http.routers.matching.middlewares=strip-api@docker
-      - "traefik.http.routers.matching-health.rule=Path(`/api/health/matching`)"
-      - traefik.http.routers.matching-health.service=matching
-      - traefik.http.routers.matching-health.middlewares=matching-health
-      - traefik.http.middlewares.matching-health.replacepath.path=/health
+
   routing-service:
     build: ./services/routing-service
     container_name: surplusroute-routing
     environment:
       SERVICE_NAME: routing-service
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: routing-service
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/routing_db
       JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
@@ -199,21 +191,15 @@ services:
     ports:
       - "8007:8000"     # http://localhost:8007/docs
     depends_on:
+      consul:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
       redis:
         condition: service_started
-    labels:
-      - traefik.enable=true
-      - "traefik.http.routers.routing.rule=PathPrefix(`/api/travel-times`) || PathPrefix(`/api/routes`)"
-      - traefik.http.services.routing.loadbalancer.server.port=8000
-      - traefik.http.routers.routing.middlewares=strip-api@docker
-      - "traefik.http.routers.routing-health.rule=Path(`/api/health/routing`)"
-      - traefik.http.routers.routing-health.service=routing
-      - traefik.http.routers.routing-health.middlewares=routing-health
-      - traefik.http.middlewares.routing-health.replacepath.path=/health
+
   frontend:
     build: ./frontend
     container_name: surplusroute-frontend
@@ -237,6 +223,12 @@ services:
     image: traefik:v3.6          # 3.6.1+ is needed for Docker Engine 29
     container_name: surplusroute-gateway
     command:
+      # services are found in Consul's catalog (they register themselves, with health checks);
+      # Docker labels are only used for the frontend and the shared strip-api middleware
+      - --providers.consulcatalog=true
+      - --providers.consulcatalog.endpoint.address=consul:8500
+      - --providers.consulcatalog.exposedbydefault=false
+      - --providers.consulcatalog.watch=true
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
       - --entrypoints.web.address=:80
@@ -249,6 +241,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     depends_on:
+      - consul
       - frontend
 
 volumes:

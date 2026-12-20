@@ -33,6 +33,9 @@ def _run(template: str, name: str) -> None:
     subprocess.run(shlex.split(command), check=True, capture_output=True, timeout=120)
 
 
+CONSUL = os.environ.get("CONSUL_URL", "http://localhost:8500").rstrip("/")
+
+
 class Outage:
     """`with Outage(api, "matching"):` stops the service and always starts it again."""
 
@@ -118,3 +121,19 @@ def test_redis_down_travel_times_are_still_calculated(api, charity):
     with Outage(api, "redis"):
         body = api.ok("POST", "/travel-times", {"points": points}, charity["token"])
         assert len(body["minutes"]) == 3 and body["minutes"][0][1] > 0
+
+
+def test_a_stopped_service_leaves_consul_and_comes_back(api):
+    """Discovery (M6): Consul drops a stopped service, so the gateway stops routing to it."""
+    import httpx
+
+    def healthy():
+        try:
+            return httpx.get(f"{CONSUL}/v1/health/service/forecast-service", params={"passing": "true"},
+                             timeout=3).json()
+        except httpx.TransportError:
+            pytest.skip(f"Consul is not reachable at {CONSUL}")
+    assert wait_until(healthy, timeout=30)
+    with Outage(api, "forecast"):
+        assert wait_until(lambda: not healthy(), timeout=30), "Consul still lists the stopped service"
+    assert wait_until(healthy, timeout=60), "the service did not register again"

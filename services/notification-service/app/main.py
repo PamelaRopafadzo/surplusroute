@@ -11,15 +11,22 @@ from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect, status
 
 from app import consumer
 from app.config import settings
+from app.discovery import Registrar, traefik_tags
 from app.hub import hub
 from app.routing import Subscriber
+
+
+# Gateway routes, published in Consul for Traefik (M6)
+registrar = Registrar(settings.service_name, traefik_tags("notification", "PathPrefix(`/ws`)", strip_api=False))
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     hub.loop = asyncio.get_running_loop()
     stop = consumer.start() if settings.consume_events else None
+    registrar.start()
     yield
+    registrar.stop()
     if stop:
         stop.set()
 

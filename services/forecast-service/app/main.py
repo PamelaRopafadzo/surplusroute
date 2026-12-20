@@ -12,9 +12,14 @@ from sqlalchemy.orm import Session
 from app import consumer, models
 from app.auth import CurrentUser, current_user
 from app.config import settings
+from app.discovery import Registrar, traefik_tags
 from app.db import Base, engine, get_db
 from app.forecasting import forecast_sales
 from app.risk import expected_demand, is_alert, risk_score, top_k
+
+# Gateway routes, published in Consul for Traefik (M6)
+registrar = Registrar(settings.service_name, traefik_tags("forecast", "PathPrefix(`/api/alerts`)"))
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -22,7 +27,9 @@ async def lifespan(_: FastAPI):
     stop = None
     if settings.consume_events:
         _, stop = consumer.start()
+    registrar.start()
     yield
+    registrar.stop()
     if stop:
         stop.set()
 
