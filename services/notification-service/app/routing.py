@@ -1,0 +1,32 @@
+"""Who should receive which live update.
+
+The rules mirror the access rules of the other services, so a WebSocket can
+never show a user something the REST APIs would hide from them.
+"""
+from dataclasses import dataclass
+
+FORWARDED_EVENTS = ("surplus.detected", "offer.created", "offer.claimed", "pickup.completed")
+
+
+@dataclass(frozen=True)
+class Subscriber:
+    user_id: str
+    role: str
+    organisation_id: str
+
+
+def should_receive(event: dict, user: Subscriber) -> bool:
+    data = event.get("data", {})
+    event_type = event.get("event_type")
+    store = data.get("organisation_id")
+    is_charity = user.role == "charity_coordinator"
+
+    if event_type == "surplus.detected":            # only the store's own staff
+        return not is_charity and user.organisation_id == store
+    if event_type == "offer.created":                # store staff + every charity (new pin on the map)
+        return is_charity or user.organisation_id == store
+    if event_type == "offer.claimed":                # store + every charity (pin disappears or turns "claimed")
+        return is_charity or user.organisation_id == store
+    if event_type == "pickup.completed":             # store + the charity that collected
+        return user.organisation_id in (store, data.get("claimed_by_org"))
+    return False

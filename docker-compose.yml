@@ -109,5 +109,18 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  notification-service:
+    build: ./services/notification-service
+    container_name: surplusroute-notification
+    environment:
+      SERVICE_NAME: notification-service
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+    ports:
+      - "8005:8000"     # ws://localhost:8005/ws?token=...
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
 volumes:
   postgres_data:
