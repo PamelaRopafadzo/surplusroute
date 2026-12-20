@@ -51,3 +51,20 @@ def test_projection_gives_realistic_warsaw_distances():
     pkin, castle = project(52.2318, 21.0060), project(52.2478, 21.0141)
     assert 1.7 < math.dist(pkin, castle) < 1.95
     assert project(52.2297, 21.0122) == (0.0, 0.0)
+
+
+def test_nearest_within_radius_matches_linear_scan():
+    r = random.Random(11)
+    points = [(str(i), (r.uniform(-15, 15), r.uniform(-15, 15))) for i in range(300)]
+    tree = KDTree(points)
+    for _ in range(200):
+        q = (r.uniform(-15, 15), r.uniform(-15, 15))
+        radius, k = r.uniform(0.5, 12), r.randint(1, 8)
+        expected = sorted((math.dist(p, q), key) for key, p in points if math.dist(p, q) <= radius)[:k]
+        assert tree.nearest(q, k, radius) == expected
+
+
+def test_nearest_within_radius_can_be_empty():
+    tree = KDTree([("a", (10.0, 10.0))])
+    assert tree.nearest((0.0, 0.0), 5, 3.0) == []
+    assert tree.nearest((0.0, 0.0), 5) == [(math.dist((10, 10), (0, 0)), "a")]

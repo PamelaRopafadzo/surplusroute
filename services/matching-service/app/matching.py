@@ -1,8 +1,11 @@
 """Re-plans which charities see which open offers (M2 sections 6.4 + 6.5 together).
 
-1. For every open offer, the k-d tree finds compatible charities within
-   `radius_km` and keeps the `max_candidates` nearest: these are the only
-   edges in the flow network, which keeps it small.
+1. There is one k-d tree per food type, holding only the charities that
+   accept it. For every open offer, a single "k nearest within the radius"
+   search in its food type's tree finds the `max_candidates` nearest
+   charities within `radius_km`: these are the only edges in the flow
+   network, which keeps it small. (Until M5 one tree held every charity and
+   a radius search returned nearly all of them before filtering by food type.)
 2. Min-cost max-flow shares all open offers among those charities, using each
    charity's free capacity for today (daily capacity minus units claimed).
 3. An offer is shown to the charities that receive part of it in the plan.
@@ -30,6 +33,15 @@ def offer_data(o: models.OpenOffer) -> dict:
             "status": "AVAILABLE", "version": o.version}
 
 
+def trees_by_category(charities: dict[str, models.Charity]) -> dict[str, KDTree]:
+    """One k-d tree per food type, each holding only the charities that accept it."""
+    points: dict[str, list[tuple[str, tuple[float, float]]]] = {}
+    for cid, c in charities.items():
+        for category in filter(None, c.categories.split(",")):
+            points.setdefault(category, []).append((cid, project(c.lat, c.lon)))
+    return {category: KDTree(items) for category, items in points.items()}
+
+
 def plan(db: Session, today: date) -> dict[str, list[dict]]:
     """offer id -> [{charity_id, units, km}] for every open, locatable, unexpired offer."""
     offers = [o for o in db.scalars(select(models.OpenOffer))
@@ -40,19 +52,21 @@ def plan(db: Session, today: date) -> dict[str, list[dict]]:
     claimed = {row.charity_id: row.units for row in
                db.scalars(select(models.ClaimedUnits).where(models.ClaimedUnits.day == today))}
     capacities = {cid: max(0, c.daily_capacity - claimed.get(cid, 0)) for cid, c in charities.items()}
-    tree = KDTree([(cid, project(c.lat, c.lon)) for cid, c in charities.items()])
+    trees = trees_by_category(charities)
 
     distances: dict[tuple[str, str], float] = {}
     fallback: dict[str, list[tuple[float, str]]] = {}
     for o in offers:
-        accepts = lambda cid: o.category in charities[cid].categories.split(",")
+        tree = trees.get(o.category)
+        if tree is None:              # no charity accepts this food
+            fallback[o.offer_id] = []
+            continue
         here = project(o.pickup_lat, o.pickup_lon)
-        compatible = [(km, cid) for km, cid in tree.within(here, settings.radius_km) if accepts(cid)]
-        for km, cid in compatible[:settings.max_candidates]:
+        nearby = tree.nearest(here, settings.max_candidates, settings.radius_km)
+        for km, cid in nearby:
             distances[(o.offer_id, cid)] = round(km, 3)
-        if not compatible:            # nobody nearby takes this food: the nearest ones that do, at any distance
-            compatible = [(km, cid) for km, cid in tree.nearest(here, len(charities)) if accepts(cid)]
-        fallback[o.offer_id] = compatible[:settings.max_candidates]
+        # nobody nearby takes this food: the nearest ones that do, at any distance
+        fallback[o.offer_id] = nearby or tree.nearest(here, settings.max_candidates)
 
     flows, _, _ = assign({o.offer_id: o.quantity for o in offers}, capacities, distances)
     result: dict[str, list[dict]] = {o.offer_id: [] for o in offers}

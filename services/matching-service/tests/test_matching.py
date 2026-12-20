@@ -184,3 +184,38 @@ def test_saving_a_profile_rematches_open_offers(client, publisher):
             "categories": ["bakery"]}
     client.put("/charities/me", json=body, headers=make_token(org="praga"))
     assert _matched(publisher, "o1") == ["praga"]
+
+
+def test_candidates_per_food_type_match_a_brute_force_search(db):
+    """The per-food-type k-d trees (M5) pick exactly the charities a full scan would."""
+    import math
+    import random
+
+    from app import matching
+    from app.config import settings
+    from app.kdtree import project
+
+    r = random.Random(5)
+    cats = ["bakery", "produce", "dairy", "prepared_meals"]
+    for i in range(60):
+        db.add(models.Charity(organisation_id=f"c{i}", name=f"c{i}", lat=r.uniform(52.10, 52.36),
+                              lon=r.uniform(20.85, 21.20), daily_capacity=r.randint(1, 30),
+                              categories=",".join(r.sample(cats, r.randint(1, 2)))))
+    for i in range(80):
+        db.add(models.OpenOffer(offer_id=f"o{i}", organisation_id="s", product_id="p", product_name="x",
+                                category=r.choice(cats), quantity=r.randint(5, 60),
+                                expiry_date=date.today() + timedelta(days=1),
+                                pickup_lat=r.uniform(52.10, 52.36), pickup_lon=r.uniform(20.85, 21.20)))
+    db.commit()
+    charities = {c.organisation_id: c for c in db.query(models.Charity)}
+    result = matching.plan(db, date.today())
+    for offer in db.query(models.OpenOffer):
+        here = project(offer.pickup_lat, offer.pickup_lon)
+        scan = sorted((math.dist(here, project(c.lat, c.lon)), cid) for cid, c in charities.items()
+                      if offer.category in c.categories.split(","))
+        within = [cid for km, cid in scan if km <= settings.radius_km][:settings.max_candidates]
+        expected = set(within or [cid for _, cid in scan[:settings.max_candidates]])
+        shown = {e["charity_id"] for e in result[offer.offer_id]}
+        assert shown <= expected                                   # only these candidates are ever used
+        if not any(e["units"] for e in result[offer.offer_id]):
+            assert shown == expected                               # fallback shows all of them

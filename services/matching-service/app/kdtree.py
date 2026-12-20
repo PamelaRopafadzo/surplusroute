@@ -43,22 +43,31 @@ class KDTree:
         key, point = items[mid]
         return _Node(point, key, axis, self._build(items[:mid], depth + 1), self._build(items[mid + 1:], depth + 1))
 
-    def nearest(self, target: tuple[float, float], k: int) -> list[tuple[float, str]]:
-        """The k closest items as (distance km, key), closest first."""
+    def nearest(self, target: tuple[float, float], k: int,
+                radius: float = math.inf) -> list[tuple[float, str]]:
+        """The k closest items as (distance km, key), closest first.
+
+        With `radius`, only items within that distance count, and branches
+        further away than the radius are never visited.
+        """
         best: list[tuple[float, str]] = []          # max-heap of the k best, stored as (-distance, key)
+
+        def bound() -> float:                         # how far away a point may still be useful
+            return -best[0][0] if len(best) == k else radius
 
         def visit(node):
             if node is None:
                 return
             d = math.dist(node.point, target)
-            if len(best) < k:
-                heapq.heappush(best, (-d, node.key))
-            elif d < -best[0][0]:
-                heapq.heapreplace(best, (-d, node.key))
+            if d <= radius:
+                if len(best) < k:
+                    heapq.heappush(best, (-d, node.key))
+                elif d < -best[0][0]:
+                    heapq.heapreplace(best, (-d, node.key))
             diff = target[node.axis] - node.point[node.axis]
             near, far = (node.left, node.right) if diff < 0 else (node.right, node.left)
             visit(near)
-            if len(best) < k or abs(diff) < -best[0][0]:   # the other side may still hold a closer point
+            if abs(diff) <= bound():                   # the other side may still hold a closer point
                 visit(far)
 
         if k > 0:
