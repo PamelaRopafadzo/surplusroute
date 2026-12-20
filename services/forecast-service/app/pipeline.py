@@ -75,6 +75,13 @@ def handle_stock_updated(db: Session, event: dict, publisher: Publisher, today: 
     db.add(models.ProcessedEvent(event_id=event["event_id"]))
     db.commit()
 
+    # Every recalculation, so the store's dashboard can refresh its numbers live (M6). Without it the
+    # dashboard only heard about alerts turning on or off, and reloaded too early after a pickup.
+    publish_safely(publisher, "risk.updated", build_event("risk.updated", {
+        "organisation_id": record.organisation_id, "product_id": record.product_id,
+        "stock": record.stock, "risk_score": record.score, "alert": record.alert,
+    }))
+
     if record.alert and not was_alert:   # announce only when a product becomes at risk
         publish_safely(publisher, "surplus.detected", build_event("surplus.detected", {
             "organisation_id": record.organisation_id,

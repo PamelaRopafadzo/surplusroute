@@ -47,8 +47,8 @@ def test_slow_seller_with_close_expiry_raises_surplus_detected(db, publisher):
     result = handle_stock_updated(db, stock_event("STOCK_IN", 60, stock + 60,
                                                   expiry=TODAY + timedelta(days=1)), publisher)
     assert result == "alert"
-    routing_key, payload = publisher.sent[0]
-    assert routing_key == "surplus.detected"
+    assert [k for k, _ in publisher.sent] == ["risk.updated", "surplus.detected"]
+    routing_key, payload = publisher.sent[1]
     assert payload["data"]["product_id"] == "bread"
     assert payload["data"]["risk_score"] >= 0.3
 
@@ -59,7 +59,7 @@ def test_fast_seller_raises_no_alert(db, publisher):
     result = handle_stock_updated(db, stock_event("STOCK_IN", 40, 40, product="milk",
                                                   expiry=TODAY + timedelta(days=3)), publisher)
     assert result == "updated"
-    assert publisher.sent == []
+    assert [k for k, _ in publisher.sent] == ["risk.updated"]      # numbers changed, no alert
 
 
 def test_alert_is_published_only_once(db, publisher):
@@ -97,7 +97,7 @@ def test_new_product_without_history_is_not_flagged(db, publisher):
     result = handle_stock_updated(db, stock_event("STOCK_IN", 50, 50, product="cake",
                                                   expiry=TODAY + timedelta(days=1)), publisher)
     assert result == "updated"
-    assert publisher.sent == []
+    assert [k for k, _ in publisher.sent] == ["risk.updated"]
 
 
 def test_donating_the_surplus_clears_the_alert(db, publisher):
@@ -107,5 +107,17 @@ def test_donating_the_surplus_clears_the_alert(db, publisher):
     # a charity collected 52 loaves (M4: inventory-service records them as a DONATION)
     result = handle_stock_updated(db, stock_event("DONATION", -52, stock + 8), publisher)
     assert result == "cleared"
-    routing_key, payload = publisher.sent[0]
+    routing_key, payload = publisher.sent[1]
     assert routing_key == "surplus.cleared" and payload["data"]["product_id"] == "bread"
+
+
+def test_every_recalculation_announces_the_new_risk(db, publisher):
+    """risk.updated (M6) lets the store dashboard refresh live, even when no alert turns on or off."""
+    stock = seed_sales(db, publisher, "bread", per_day=5, days=14)
+    handle_stock_updated(db, stock_event("STOCK_IN", 60, stock + 60, expiry=TODAY + timedelta(days=1)), publisher)
+    publisher.sent.clear()
+    handle_stock_updated(db, stock_event("DONATION", -10, stock + 50), publisher)    # still at risk
+    [(key, payload)] = publisher.sent
+    assert key == "risk.updated"
+    assert payload["data"]["organisation_id"] == "org-bakery" and payload["data"]["stock"] == stock + 50
+    assert payload["data"]["alert"] is True

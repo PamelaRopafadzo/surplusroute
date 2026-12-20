@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { MapContainer, Marker, TileLayer, useMapEvents, CircleMarker } from "react-leaflet";
 import { api } from "../api.js";
 import { useLiveEvents } from "../useLiveEvents.js";
@@ -17,6 +17,7 @@ export default function StoreDashboard({ token, user }) {
   const [message, setMessage] = useState("");
   const [trends, setTrends] = useState([]);          // per product: sales history, forecast, trend (F4)
   const [selected, setSelected] = useState(null);
+  const reloadTimer = useRef(null);
 
   const load = useCallback(async () => {
     const [a, o, p, t] = await Promise.all([
@@ -44,6 +45,10 @@ export default function StoreDashboard({ token, user }) {
       load().catch(() => {});
     }
     if (["offer.claimed", "pickup.completed"].includes(event.event_type)) load().catch(() => {});
+    if (event.event_type === "risk.updated") {          // forecast recalculated a product (M6)
+      clearTimeout(reloadTimer.current);                  // several events in a row: reload once
+      reloadTimer.current = setTimeout(() => load().catch(() => {}), 300);
+    }
   });
 
   const startOffer = (alert) =>

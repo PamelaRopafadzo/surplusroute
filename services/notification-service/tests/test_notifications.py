@@ -3,7 +3,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from app.hub import hub
-from app.routing import FORWARDED_EVENTS, Subscriber, should_receive
+from app.routing import ADMIN_FEED, Subscriber, should_receive
 from tests.conftest import token
 
 STORE = Subscriber("anna", "manager", "org-bakery")
@@ -93,7 +93,7 @@ def test_health_reports_open_connections(client):
 
 
 def test_admin_receives_every_forwarded_event_but_nothing_else():
-    for event_type in FORWARDED_EVENTS:
+    for event_type in ADMIN_FEED:
         assert should_receive({"event_type": event_type, "data": {"organisation_id": "org-bakery"}}, ADMIN)
     assert not should_receive({"event_type": "stock.updated", "data": {}}, ADMIN)
 
@@ -102,3 +102,11 @@ def test_route_goes_only_to_its_charity():
     e = {"event_id": "e1", "event_type": "route.planned", "data": {"charity_id": "org-foodbank", "stops": []}}
     assert should_receive(e, FOODBANK)
     assert not should_receive(e, SHELTER) and not should_receive(e, STORE)
+
+
+def test_risk_updates_go_only_to_the_stores_own_staff():
+    event = {"event_type": "risk.updated", "data": {"organisation_id": "org-bakery"}}
+    assert should_receive(event, Subscriber("u1", "manager", "org-bakery"))
+    assert not should_receive(event, Subscriber("u2", "manager", "org-other"))
+    assert not should_receive(event, Subscriber("u3", "charity_coordinator", "org-bakery"))
+    assert not should_receive(event, ADMIN)                     # too frequent for the admin feed
