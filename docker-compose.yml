@@ -62,7 +62,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.auth.rule=PathPrefix(`/api/auth`) || PathPrefix(`/api/admin`)"
+      - traefik.http.services.auth.loadbalancer.server.port=8000
+      - traefik.http.routers.auth.middlewares=strip-api@docker
+      - "traefik.http.routers.auth-health.rule=Path(`/api/health/auth`)"
+      - traefik.http.routers.auth-health.service=auth
+      - traefik.http.routers.auth-health.middlewares=auth-health
+      - traefik.http.middlewares.auth-health.replacepath.path=/health
   inventory-service:
     build: ./services/inventory-service
     container_name: surplusroute-inventory
@@ -78,7 +86,15 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.inventory.rule=PathPrefix(`/api/products`) || PathPrefix(`/api/stock-events`)"
+      - traefik.http.services.inventory.loadbalancer.server.port=8000
+      - traefik.http.routers.inventory.middlewares=strip-api@docker
+      - "traefik.http.routers.inventory-health.rule=Path(`/api/health/inventory`)"
+      - traefik.http.routers.inventory-health.service=inventory
+      - traefik.http.routers.inventory-health.middlewares=inventory-health
+      - traefik.http.middlewares.inventory-health.replacepath.path=/health
   forecast-service:
     build: ./services/forecast-service
     container_name: surplusroute-forecast
@@ -94,7 +110,15 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.forecast.rule=PathPrefix(`/api/alerts`)"
+      - traefik.http.services.forecast.loadbalancer.server.port=8000
+      - traefik.http.routers.forecast.middlewares=strip-api@docker
+      - "traefik.http.routers.forecast-health.rule=Path(`/api/health/forecast`)"
+      - traefik.http.routers.forecast-health.service=forecast
+      - traefik.http.routers.forecast-health.middlewares=forecast-health
+      - traefik.http.middlewares.forecast-health.replacepath.path=/health
   donation-service:
     build: ./services/donation-service
     container_name: surplusroute-donation
@@ -110,7 +134,15 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.donation.rule=PathPrefix(`/api/offers`)"
+      - traefik.http.services.donation.loadbalancer.server.port=8000
+      - traefik.http.routers.donation.middlewares=strip-api@docker
+      - "traefik.http.routers.donation-health.rule=Path(`/api/health/donation`)"
+      - traefik.http.routers.donation-health.service=donation
+      - traefik.http.routers.donation-health.middlewares=donation-health
+      - traefik.http.middlewares.donation-health.replacepath.path=/health
   notification-service:
     build: ./services/notification-service
     container_name: surplusroute-notification
@@ -123,7 +155,14 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
-
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.notification.rule=PathPrefix(`/ws`)"
+      - traefik.http.services.notification.loadbalancer.server.port=8000
+      - "traefik.http.routers.notification-health.rule=Path(`/api/health/notification`)"
+      - traefik.http.routers.notification-health.service=notification
+      - traefik.http.routers.notification-health.middlewares=notification-health
+      - traefik.http.middlewares.notification-health.replacepath.path=/health
   matching-service:
     build: ./services/matching-service
     container_name: surplusroute-matching
@@ -139,7 +178,15 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.matching.rule=PathPrefix(`/api/charities`)"
+      - traefik.http.services.matching.loadbalancer.server.port=8000
+      - traefik.http.routers.matching.middlewares=strip-api@docker
+      - "traefik.http.routers.matching-health.rule=Path(`/api/health/matching`)"
+      - traefik.http.routers.matching-health.service=matching
+      - traefik.http.routers.matching-health.middlewares=matching-health
+      - traefik.http.middlewares.matching-health.replacepath.path=/health
   routing-service:
     build: ./services/routing-service
     container_name: surplusroute-routing
@@ -158,12 +205,18 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
-
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.routing.rule=PathPrefix(`/api/travel-times`) || PathPrefix(`/api/routes`)"
+      - traefik.http.services.routing.loadbalancer.server.port=8000
+      - traefik.http.routers.routing.middlewares=strip-api@docker
+      - "traefik.http.routers.routing-health.rule=Path(`/api/health/routing`)"
+      - traefik.http.routers.routing-health.service=routing
+      - traefik.http.routers.routing-health.middlewares=routing-health
+      - traefik.http.middlewares.routing-health.replacepath.path=/health
   frontend:
     build: ./frontend
     container_name: surplusroute-frontend
-    ports:
-      - "3000:80"       # open http://localhost:3000
     depends_on:
       - auth-service
       - inventory-service
@@ -172,6 +225,31 @@ services:
       - notification-service
       - matching-service
       - routing-service
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.frontend.rule=PathPrefix(`/`)"
+      - traefik.http.routers.frontend.priority=1
+      - traefik.http.services.frontend.loadbalancer.server.port=80
+      # shared middleware: /api/offers -> /offers before a request reaches a service
+      - traefik.http.middlewares.strip-api.stripprefix.prefixes=/api
+
+  gateway:
+    image: traefik:v3.6          # 3.6.1+ is needed for Docker Engine 29
+    container_name: surplusroute-gateway
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --api.dashboard=true
+      - --api.insecure=true      # dashboard on localhost:8080, for local development only
+      - --ping=true
+    ports:
+      - "3000:80"       # the app: http://localhost:3000
+      - "8080:8080"     # Traefik dashboard: http://localhost:8080
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - frontend
 
 volumes:
   postgres_data:
