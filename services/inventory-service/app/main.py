@@ -9,11 +9,11 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import consumer, models
+from app import consumer, models, outbox
 from app.auth import CurrentUser, current_user, require_roles
 from app.config import settings
-from app.db import Base, engine, get_db
-from app.events import Publisher, build_event, get_publisher, publish_safely
+from app.db import Base, SessionLocal, engine, get_db
+from app.events import Publisher, RabbitPublisher, build_event, get_publisher
 from app.schemas import ProductCreate, ProductOut, StockEventCreate, StockEventOut, StockOut
 from app.stock import current_stock, maybe_snapshot
 
@@ -23,11 +23,11 @@ SIGN = {"STOCK_IN": 1, "SALE": -1, "WASTE": -1}
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
-    stop = None
+    stops = []
     if settings.consume_events:
-        _, stop = consumer.start()
+        stops = [consumer.start()[1], outbox.start_relay(SessionLocal, RabbitPublisher)[1]]
     yield
-    if stop:
+    for stop in stops:
         stop.set()
 
 
@@ -90,9 +90,8 @@ def record_stock_event(body: StockEventCreate, db: Session = Depends(get_db),
                               expiry_date=body.expiry_date, recorded_by=user.id,
                               **({"recorded_at": occurred_at} if occurred_at else {}))
     db.add(event)
-    db.commit()
-    maybe_snapshot(db, product.id)
-    publish_safely(publisher, "stock.updated", build_event("stock.updated", {
+    db.flush()                            # the event is counted in current_stock below, same transaction
+    outbox.add(db, "stock.updated", build_event("stock.updated", {
         "organisation_id": user.organisation_id,
         "product_id": product.id,
         "product_name": product.name,
@@ -103,6 +102,9 @@ def record_stock_event(body: StockEventCreate, db: Session = Depends(get_db),
         "expiry_date": event.expiry_date.isoformat() if event.expiry_date else None,
         "current_stock": current_stock(db, product.id).stock,
     }, occurred_at=occurred_at))
+    db.commit()                           # stock event and its announcement are stored together
+    maybe_snapshot(db, product.id)
+    outbox.relay(db, publisher)
     return _event_out(event)
 
 

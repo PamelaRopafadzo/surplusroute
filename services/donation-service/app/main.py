@@ -9,11 +9,11 @@ from fastapi import Depends, FastAPI, HTTPException, Query, status
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from app import consumer, models
+from app import consumer, models, outbox
 from app.auth import CurrentUser, current_user, require_roles
 from app.config import settings
-from app.db import Base, engine, get_db
-from app.events import Publisher, RabbitPublisher, build_event, publish_safely
+from app.db import Base, SessionLocal, engine, get_db
+from app.events import Publisher, RabbitPublisher, build_event
 from app.matches import visible_to_charity
 from app.schemas import ClaimRequest, OfferCreate, OfferOut
 
@@ -27,11 +27,11 @@ def get_publisher() -> Publisher:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
-    stop = None
+    stops = []
     if settings.consume_events:
-        _, stop = consumer.start()
+        stops = [consumer.start()[1], outbox.start_relay(SessionLocal, RabbitPublisher)[1]]
     yield
-    if stop:
+    for stop in stops:
         stop.set()
 
 
@@ -41,6 +41,13 @@ app = FastAPI(title=settings.service_name, version=settings.service_version, lif
 @app.get("/health", tags=["health"])
 def health() -> dict:
     return {"status": "ok", "service": settings.service_name, "version": settings.service_version}
+
+
+def _emit(db: Session, publisher: Publisher, routing_key: str, offer: models.Offer) -> None:
+    """Store the event with the change (one commit), then try to publish it straight away."""
+    outbox.add(db, routing_key, build_event(routing_key, _event_data(offer)))
+    db.commit()
+    outbox.relay(db, publisher)
 
 
 def _out(o: models.Offer) -> OfferOut:
@@ -73,8 +80,8 @@ def create_offer(body: OfferCreate, db: Session = Depends(get_db),
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Cannot offer food that has already expired")
     offer = models.Offer(organisation_id=user.organisation_id, created_by=user.id, **body.model_dump())
     db.add(offer)
-    db.commit()
-    publish_safely(publisher, "offer.created", build_event("offer.created", _event_data(offer)))
+    db.flush()                            # assigns the id and defaults used in the event
+    _emit(db, publisher, "offer.created", offer)
     return _out(offer)
 
 
@@ -123,12 +130,11 @@ def claim_offer(offer_id: str, body: ClaimRequest, db: Session = Depends(get_db)
         .values(status="CLAIMED", claimed_by_org=user.organisation_id, claimed_by_user=user.id,
                 claimed_at=datetime.now(timezone.utc), version=models.Offer.version + 1)
     )
-    db.commit()
     if result.rowcount != 1:
+        db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "This offer was already claimed or has changed; reload it")
-    offer = db.get(models.Offer, offer_id)
     db.refresh(offer)
-    publish_safely(publisher, "offer.claimed", build_event("offer.claimed", _event_data(offer)))
+    _emit(db, publisher, "offer.claimed", offer)
     return _out(offer)
 
 
@@ -145,8 +151,7 @@ def complete_offer(offer_id: str, db: Session = Depends(get_db),
     if offer.status != "CLAIMED":
         raise HTTPException(status.HTTP_409_CONFLICT, f"Offer is {offer.status}, not CLAIMED")
     offer.status, offer.completed_at, offer.version = "COMPLETED", datetime.now(timezone.utc), offer.version + 1
-    db.commit()
-    publish_safely(publisher, "pickup.completed", build_event("pickup.completed", _event_data(offer)))
+    _emit(db, publisher, "pickup.completed", offer)
     return _out(offer)
 
 
@@ -160,6 +165,5 @@ def cancel_offer(offer_id: str, db: Session = Depends(get_db),
     if offer.status != "AVAILABLE":
         raise HTTPException(status.HTTP_409_CONFLICT, f"Offer is {offer.status} and can no longer be cancelled")
     offer.status, offer.version = "CANCELLED", offer.version + 1
-    db.commit()
-    publish_safely(publisher, "offer.cancelled", build_event("offer.cancelled", _event_data(offer)))
+    _emit(db, publisher, "offer.cancelled", offer)
     return _out(offer)

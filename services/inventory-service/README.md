@@ -43,3 +43,8 @@ From the repository root: `docker compose up -d --build inventory-service`, then
 ## Donations (M4)
 
 inventory-service listens to `pickup.completed`. Collected food is recorded as a `DONATION` stock event (never taking stock below zero, and counted once even if the event is delivered twice) and announced with `stock.updated`, so forecast-service recalculates and publishes `surplus.cleared` when the product is no longer at risk.
+
+
+## Transactional outbox (M4)
+
+Every stock.updated event is saved in the `outbox` table in the same database transaction as the change it describes, then published straight away. If RabbitMQ is down the request still succeeds, the event waits in the table and a background relay retries every 3 seconds, in order, until it is sent. Consumers ignore duplicates by `event_id`, so at-least-once delivery is safe.

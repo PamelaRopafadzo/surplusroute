@@ -33,3 +33,8 @@ python -m pytest
 
 ## Run with Docker
 From the repository root: `docker compose up -d --build donation-service`, then open http://localhost:8004/docs.
+
+
+## Transactional outbox (M4)
+
+Every offer events event is saved in the `outbox` table in the same database transaction as the change it describes, then published straight away. If RabbitMQ is down the request still succeeds, the event waits in the table and a background relay retries every 3 seconds, in order, until it is sent. Consumers ignore duplicates by `event_id`, so at-least-once delivery is safe.

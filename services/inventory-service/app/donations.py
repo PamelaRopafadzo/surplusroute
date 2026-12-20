@@ -5,8 +5,8 @@ store's stock goes down, forecast-service recalculates, and the alert clears.
 """
 from sqlalchemy.orm import Session
 
-from app import models
-from app.events import Publisher, build_event, publish_safely
+from app import models, outbox
+from app.events import Publisher, build_event
 from app.stock import current_stock, maybe_snapshot
 
 
@@ -30,11 +30,13 @@ def handle_pickup_completed(db: Session, event: dict, publisher: Publisher) -> s
     stock_event = models.StockEvent(product_id=product.id, organisation_id=product.organisation_id,
                                     type="DONATION", quantity=-donated, recorded_by="donation-service")
     db.add(stock_event)
-    db.commit()
-    maybe_snapshot(db, product.id)
-    publish_safely(publisher, "stock.updated", build_event("stock.updated", {
+    db.flush()
+    outbox.add(db, "stock.updated", build_event("stock.updated", {
         "organisation_id": product.organisation_id, "product_id": product.id, "product_name": product.name,
         "category": product.category, "stock_event_id": stock_event.id, "type": "DONATION",
         "quantity": -donated, "expiry_date": None, "current_stock": current_stock(db, product.id).stock,
     }))
+    db.commit()
+    maybe_snapshot(db, product.id)
+    outbox.relay(db, publisher)
     return f"{product.name}: {donated} donated"
