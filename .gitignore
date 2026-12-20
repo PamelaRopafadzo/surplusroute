@@ -33,3 +33,6 @@ data/
 # ...but routing-service's road network data belongs in the repository
 !services/routing-service/data/
 *.log
+
+# OSMnx download cache (scripts/fetch_road_graph.py)
+cache/
