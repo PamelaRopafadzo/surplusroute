@@ -11,6 +11,7 @@ class Settings(BaseSettings):
 
     service_name: str = "forecast-service"
     service_version: str = "0.1.0"
+    alert_threshold: float = 0.3      # risk score from which a product is flagged as surplus
     database_url: str = "postgresql://surplusroute:change-me@localhost:5432/postgres"
     rabbitmq_url: str = "amqp://surplusroute:change-me@localhost:5672/"
     redis_url: str = "redis://localhost:6379/0"
