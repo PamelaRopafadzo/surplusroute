@@ -3,6 +3,7 @@
 Run locally with:  uvicorn app.main:app --reload --port 8003
 """
 from contextlib import asynccontextmanager
+from datetime import date
 
 from fastapi import Depends, FastAPI, Query
 from pydantic import BaseModel, Field
@@ -12,13 +13,15 @@ from sqlalchemy.orm import Session
 from app import consumer, models
 from app.auth import CurrentUser, current_user
 from app.config import settings
+from app.trends import product_trends
 from app.discovery import Registrar, traefik_tags
 from app.db import Base, engine, get_db
 from app.forecasting import forecast_sales
 from app.risk import expected_demand, is_alert, risk_score, top_k
 
 # Gateway routes, published in Consul for Traefik (M6)
-registrar = Registrar(settings.service_name, traefik_tags("forecast", "PathPrefix(`/api/alerts`)"))
+registrar = Registrar(settings.service_name, traefik_tags(
+    "forecast", "PathPrefix(`/api/alerts`) || PathPrefix(`/api/forecasts`)"))
 
 
 @asynccontextmanager
@@ -122,3 +125,10 @@ def list_alerts(top: int = Query(default=10, ge=1, le=100), only_alerts: bool = 
     return [AlertOut(product_id=r.product_id, name=r.name, stock=r.stock, expected_demand=r.expected_demand,
                      expected_surplus=r.expected_surplus, score=r.score, days_until_expiry=r.days_until_expiry,
                      forecast_method=r.forecast_method, alert=r.alert) for r in rows]
+
+
+@app.get("/forecasts", tags=["risk"])
+def list_forecasts(db: Session = Depends(get_db), user: CurrentUser = Depends(current_user)) -> list[dict]:
+    """For the store dashboard's charts (F4): every product of the user's own organisation with its last
+    28 days of sales, the forecast for the next 3 days and the change against the week before."""
+    return [t.__dict__ for t in product_trends(db, user.organisation_id, date.today())]

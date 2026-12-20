@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { MapContainer, Marker, TileLayer, useMapEvents, CircleMarker } from "react-leaflet";
 import { api } from "../api.js";
 import { useLiveEvents } from "../useLiveEvents.js";
+import SalesChart from "./SalesChart.jsx";
 
 const WARSAW = [52.2297, 21.0122];
 const tomorrow = () => new Date(Date.now() + 86400000).toISOString().slice(0, 10);
@@ -14,12 +15,17 @@ export default function StoreDashboard({ token, user }) {
   const [draft, setDraft] = useState(null);
   const [pickup, setPickup] = useState(WARSAW);
   const [message, setMessage] = useState("");
+  const [trends, setTrends] = useState([]);          // per product: sales history, forecast, trend (F4)
+  const [selected, setSelected] = useState(null);
 
   const load = useCallback(async () => {
-    const [a, o, p] = await Promise.all([
+    const [a, o, p, t] = await Promise.all([
       api("/alerts?top=10", { token }), api("/offers", { token }), api("/products", { token }),
+      api("/forecasts", { token }).catch(() => []),     // charts are optional: the rest works without them
     ]);
     setAlerts(a);
+    setTrends(t);
+    setSelected((current) => current ?? a[0]?.product_id ?? t[0]?.product_id ?? null);
     setOffers(o);
     setCategories(Object.fromEntries(p.map((product) => [product.id, product.category])));
   }, [token]);
@@ -70,7 +76,8 @@ export default function StoreDashboard({ token, user }) {
           <thead><tr><th>Product</th><th>Stock</th><th>Expected demand</th><th>Surplus</th><th>Risk</th><th /></tr></thead>
           <tbody>
             {alerts.map((a) => (
-              <tr key={a.product_id}>
+              <tr key={a.product_id} className={a.product_id === selected ? "selected" : ""}
+                onClick={() => setSelected(a.product_id)}>
                 <td>{a.name}</td><td>{a.stock}</td><td>{a.expected_demand}</td><td>{a.expected_surplus}</td>
                 <td><span className="risk" style={{ "--risk": a.score }}>{Math.round(a.score * 100)}%</span></td>
                 <td>{user.role === "manager" && <button onClick={() => startOffer(a)}>Offer to charities</button>}</td>
@@ -104,6 +111,10 @@ export default function StoreDashboard({ token, user }) {
           </form>
         )}
 
+        <h2>Sales and trends</h2>
+        {trends.length === 0 && <p className="muted">Charts appear once products have sales.</p>}
+        {trends.length > 0 && <Trends trends={trends} selected={selected} onSelect={setSelected} />}
+
         <h2>Your offers</h2>
         <ul className="list">
           {offers.map((o) => (
@@ -112,6 +123,47 @@ export default function StoreDashboard({ token, user }) {
         </ul>
       </section>
     </main>
+  );
+}
+
+function trendText(t) {
+  if (t.trend_pct == null) return "–";
+  const arrow = t.trend_pct > 0 ? "▲" : t.trend_pct < 0 ? "▼" : "●";
+  return `${arrow} ${t.trend_pct > 0 ? "+" : ""}${t.trend_pct}%`;
+}
+
+function Trends({ trends, selected, onSelect }) {
+  const product = trends.find((t) => t.product_id === selected) || trends[0];
+  const expected = product.forecast.reduce((sum, f) => sum + f.units, 0);
+  return (
+    <div className="trends">
+      <div className="chips" role="tablist">
+        {trends.map((t) => (
+          <button key={t.product_id} role="tab" aria-selected={t.product_id === product.product_id}
+            className={t.product_id === product.product_id ? "chip on" : "chip"} onClick={() => onSelect(t.product_id)}>
+            {t.name}{t.alert && " ⚠"}
+          </button>
+        ))}
+      </div>
+      <div className="tiles">
+        <div className="tile"><span>Sold, last 7 days</span><strong>{product.last_7_days}</strong>
+          <em>{trendText(product)} vs the week before</em></div>
+        <div className="tile"><span>In stock now</span><strong>{product.stock}</strong></div>
+        <div className="tile"><span>Expected sales, next 3 days</span><strong>{Math.round(expected)}</strong>
+          <em>{product.method.replace("_", "-")}</em></div>
+      </div>
+      <SalesChart history={product.history} forecast={product.forecast} name={product.name} />
+      <table className="table compact">
+        <thead><tr><th>Product</th><th>Sold, last 7 days</th><th>Week before</th><th>Trend</th></tr></thead>
+        <tbody>
+          {trends.map((t) => (
+            <tr key={t.product_id} className={t.product_id === product.product_id ? "selected" : ""} onClick={() => onSelect(t.product_id)}>
+              <td>{t.name}</td><td>{t.last_7_days}</td><td>{t.previous_7_days}</td><td>{trendText(t)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
