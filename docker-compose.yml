@@ -93,5 +93,21 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  donation-service:
+    build: ./services/donation-service
+    container_name: surplusroute-donation
+    environment:
+      SERVICE_NAME: donation-service
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/donation_db
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+    ports:
+      - "8004:8000"     # http://localhost:8004/docs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
 volumes:
   postgres_data:
