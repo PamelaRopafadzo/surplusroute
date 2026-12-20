@@ -24,11 +24,14 @@ export default function AdminDashboard({ token }) {
 
   useEffect(() => {
     load().catch((e) => setMessage(e.message));
+    const timer = setInterval(() => load().catch(() => {}), 15000);   // new sign-ups appear within 15 s
+    return () => clearInterval(timer);
   }, [load]);
 
   const connected = useLiveEvents(token, (event) => {
     if (!EVENT_LABELS[event.event_type]) return;
     setFeed((current) => [{ ...event, at: new Date() }, ...current].slice(0, 15));
+    load().catch(() => {});
   });
 
   const count = (type) => orgs.filter((o) => o.type === type).length;

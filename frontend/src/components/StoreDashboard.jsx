@@ -10,14 +10,18 @@ const tomorrow = () => new Date(Date.now() + 86400000).toISOString().slice(0, 10
 export default function StoreDashboard({ token, user }) {
   const [alerts, setAlerts] = useState([]);
   const [offers, setOffers] = useState([]);
+  const [categories, setCategories] = useState({});   // product_id -> category, from inventory-service
   const [draft, setDraft] = useState(null);
   const [pickup, setPickup] = useState(WARSAW);
   const [message, setMessage] = useState("");
 
   const load = useCallback(async () => {
-    const [a, o] = await Promise.all([api("/alerts?top=10", { token }), api("/offers", { token })]);
+    const [a, o, p] = await Promise.all([
+      api("/alerts?top=10", { token }), api("/offers", { token }), api("/products", { token }),
+    ]);
     setAlerts(a);
     setOffers(o);
+    setCategories(Object.fromEntries(p.map((product) => [product.id, product.category])));
   }, [token]);
 
   useEffect(() => {
@@ -34,7 +38,7 @@ export default function StoreDashboard({ token, user }) {
 
   const startOffer = (alert) =>
     setDraft({
-      product_id: alert.product_id, product_name: alert.name, category: "other",
+      product_id: alert.product_id, product_name: alert.name, category: categories[alert.product_id] || "other",
       quantity: Math.max(1, Math.round(alert.expected_surplus)), expiry_date: tomorrow(),
     });
 
@@ -99,7 +103,7 @@ export default function StoreDashboard({ token, user }) {
         <h2>Your offers</h2>
         <ul className="list">
           {offers.map((o) => (
-            <li key={o.id}><strong>{o.product_name}</strong> · {o.quantity} units · <span className="muted">{o.status.toLowerCase()}</span></li>
+            <li key={o.id}><span><strong>{o.product_name}</strong> · {o.quantity} units · <span className="muted">{o.status.toLowerCase()}</span></span></li>
           ))}
         </ul>
       </section>

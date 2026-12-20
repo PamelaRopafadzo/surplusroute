@@ -12,7 +12,8 @@ export default function CharityMap({ token, user }) {
 
   const load = useCallback(async () => {
     const list = await api("/offers", { token });
-    setOffers(Object.fromEntries(list.map((o) => [o.id, o])));
+    // Collected offers are finished: keep the map to what can still be claimed or collected
+    setOffers(Object.fromEntries(list.filter((o) => o.status !== "COMPLETED").map((o) => [o.id, o])));
   }, [token]);
 
   useEffect(() => {
@@ -66,11 +67,15 @@ export default function CharityMap({ token, user }) {
           <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
           {mapped.map((o) => (
             <CircleMarker key={o.id} center={[o.pickup_lat, o.pickup_lon]} radius={o.isNew ? 12 : 9}
-              pathOptions={{ color: o.status === "CLAIMED" ? "#555" : "#1a7f37", fillOpacity: 0.7 }}>
+              pathOptions={{ color: o.status === "AVAILABLE" ? "#16a34a" : "#555", fillOpacity: 0.7 }}>
               <Popup>
-                <strong>{o.product_name}</strong><br />
-                {o.quantity} units · expires {o.expiry_date}<br />
-                {o.status === "AVAILABLE" ? <button onClick={() => claim(o)}>Claim</button> : <em>Claimed by you</em>}
+                <div className="popup">
+                  <strong>{o.product_name}</strong>
+                  <span>{o.quantity} units · expires {o.expiry_date}</span>
+                  {o.status === "AVAILABLE"
+                    ? <button className="btn-primary" onClick={() => claim(o)}>Claim</button>
+                    : <em>Claimed by you</em>}
+                </div>
               </Popup>
             </CircleMarker>
           ))}
@@ -84,7 +89,7 @@ export default function CharityMap({ token, user }) {
         <ul className="list">
           {list.map((o) => (
             <li key={o.id}>
-              <strong>{o.product_name}</strong> · {o.quantity} units<br />
+              <span><strong>{o.product_name}</strong> · {o.quantity} units</span>
               <span className="muted">expires {o.expiry_date} · {o.status.toLowerCase()}</span>
               {o.status === "AVAILABLE" && <button onClick={() => claim(o)}>Claim</button>}
             </li>
