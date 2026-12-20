@@ -66,3 +66,32 @@ def test_offer_with_no_compatible_charity_stays_unplaced():
 def test_full_charity_receives_nothing():
     plan, _, unplaced = assign({"A": 4}, {"X": 0, "Y": 10}, {("A", "X"): 1, ("A", "Y"): 5})
     assert plan == {("A", "Y"): 4} and unplaced == 0
+
+
+
+def test_same_flow_and_cost_as_the_solver_used_until_m5():
+    """The faster solver (flat edge lists, early-stopping Dijkstra) against the old one."""
+    from app.flow import MinCostFlow
+    from tests.reference_flow import MinCostFlow as ReferenceFlow
+
+    rng = random.Random(21)
+    for _ in range(150):
+        n_off, n_ch = rng.randint(1, 40), rng.randint(1, 20)
+        supplies = [rng.randint(1, 60) for _ in range(n_off)]
+        capacities = [rng.randint(0, 80) for _ in range(n_ch)]
+        edges = [(o, c, round(rng.uniform(0.1, 15), 3))
+                 for o in range(n_off) for c in range(n_ch) if rng.random() < 0.25]
+        answers = []
+        for cls in (MinCostFlow, ReferenceFlow):
+            sink = n_off + n_ch + 1
+            net = cls(sink + 1)
+            for o, units in enumerate(supplies):
+                net.add_edge(0, 1 + o, units, 0.0)
+            for c, cap in enumerate(capacities):
+                net.add_edge(1 + n_off + c, sink, cap, 0.0)
+            for o, c, km in edges:
+                net.add_edge(1 + o, 1 + n_off + c, supplies[o], km)
+            answers.append(net.solve(0, sink))
+        (flow_new, cost_new), (flow_old, cost_old) = answers
+        assert flow_new == flow_old
+        assert abs(cost_new - cost_old) < 1e-6

@@ -8,67 +8,77 @@ so as much food as possible is placed at the lowest total unit-kilometres.
 """
 import heapq
 import math
-from dataclasses import dataclass
-
-
-@dataclass
-class _Edge:
-    to: int
-    cap: int
-    cost: float
-    rev: int          # index of the reverse edge in graph[to]
 
 
 class MinCostFlow:
-    def __init__(self, n: int):
-        self.graph: list[list[_Edge]] = [[] for _ in range(n)]
+    """Successive shortest paths with Dijkstra on reduced costs.
 
-    def add_edge(self, u: int, v: int, cap: int, cost: float) -> _Edge:
-        forward = _Edge(v, cap, cost, len(self.graph[v]))
-        self.graph[u].append(forward)
-        self.graph[v].append(_Edge(u, 0, -cost, len(self.graph[u]) - 1))
-        return forward
+    Since M5: edges are kept in flat lists (index e, reverse edge e ^ 1)
+    instead of small objects, and each Dijkstra stops as soon as the sink is
+    settled. Nodes not settled by then get the sink's distance added to their
+    potential, which keeps every reduced cost non-negative, so the next
+    Dijkstra is still correct. Same answers as before, much less work per path.
+    """
+
+    def __init__(self, n: int):
+        self.n = n
+        self.adj: list[list[int]] = [[] for _ in range(n)]
+        self.to: list[int] = []
+        self.cap: list[int] = []
+        self.cost: list[float] = []
+
+    def add_edge(self, u: int, v: int, cap: int, cost: float) -> int:
+        """Adds u -> v and its reverse; returns the forward edge's index."""
+        e = len(self.to)
+        self.to += [v, u]
+        self.cap += [cap, 0]
+        self.cost += [cost, -cost]
+        self.adj[u].append(e)
+        self.adj[v].append(e + 1)
+        return e
 
     def solve(self, source: int, sink: int) -> tuple[int, float]:
         """Returns (total flow, total cost). Costs must be non-negative."""
-        n = len(self.graph)
+        n, adj, to, cap, cost = self.n, self.adj, self.to, self.cap, self.cost
         potential = [0.0] * n
-        flow, cost = 0, 0.0
+        flow, total = 0, 0.0
         while True:
             dist = [math.inf] * n
             dist[source] = 0.0
-            prev: list[tuple[int, int] | None] = [None] * n
+            done = [False] * n
+            parent = [-1] * n                               # edge used to reach each node
             heap = [(0.0, source)]
-            while heap:                                   # Dijkstra on reduced costs (all >= 0)
+            while heap:                                     # Dijkstra on reduced costs (all >= 0)
                 d, u = heapq.heappop(heap)
-                if d > dist[u]:
+                if done[u]:
                     continue
-                for i, e in enumerate(self.graph[u]):
-                    if e.cap <= 0:
-                        continue
-                    nd = d + e.cost + potential[u] - potential[e.to]
-                    if nd < dist[e.to] - 1e-12:
-                        dist[e.to] = nd
-                        prev[e.to] = (u, i)
-                        heapq.heappush(heap, (nd, e.to))
-            if dist[sink] == math.inf:
-                return flow, cost
+                done[u] = True
+                if u == sink:
+                    break                                   # early stop
+                pu = potential[u]
+                for e in adj[u]:
+                    if cap[e] > 0:
+                        v = to[e]
+                        nd = d + cost[e] + pu - potential[v]
+                        if nd < dist[v] - 1e-12:
+                            dist[v] = nd
+                            parent[v] = e
+                            heapq.heappush(heap, (nd, v))
+            if not done[sink]:
+                return flow, total
+            ds = dist[sink]
             for v in range(n):
-                if dist[v] < math.inf:
-                    potential[v] += dist[v]
-            push, v = math.inf, sink                      # bottleneck capacity along the path
+                potential[v] += dist[v] if done[v] else ds
+            push, v, path = math.inf, sink, []              # bottleneck capacity along the path
             while v != source:
-                u, i = prev[v]
-                push = min(push, self.graph[u][i].cap)
-                v = u
-            v = sink
-            while v != source:
-                u, i = prev[v]
-                e = self.graph[u][i]
-                e.cap -= push
-                self.graph[v][e.rev].cap += push
-                cost += push * e.cost
-                v = u
+                e = parent[v]
+                path.append(e)
+                push = min(push, cap[e])
+                v = to[e ^ 1]
+            for e in path:
+                cap[e] -= push
+                cap[e ^ 1] += push
+                total += push * cost[e]
             flow += push
 
 
@@ -94,7 +104,7 @@ def assign(offers: dict[str, int], capacities: dict[str, int],
     flow, cost = net.solve(source, sink)
     plan = {}
     for pair, edge in pair_edges.items():
-        sent = offers[pair[0]] - edge.cap
+        sent = offers[pair[0]] - net.cap[edge]
         if sent > 0:
             plan[pair] = sent
     return plan, round(cost, 6), sum(offers.values()) - flow
