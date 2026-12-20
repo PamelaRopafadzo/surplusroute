@@ -99,8 +99,9 @@ def test_inventory_down_pickup_is_applied_when_it_comes_back(api, store, charity
         api.ok("POST", f"/offers/{offer['id']}/complete", token=charity["token"])
         assert api.call("GET", "/products", token=store["token"], wait=False).status_code >= 500
     # the pickup.completed event waited in RabbitMQ's durable queue
-    stock = lambda: api.ok("GET", f"/products/{product['id']}/stock", token=store["token"])["stock"] == 40
-    assert wait_until(stock, timeout=60), "the pickup was lost while inventory-service was down"
+    def stock_is_40():
+        return api.ok("GET", f"/products/{product['id']}/stock", token=store["token"])["stock"] == 40
+    assert wait_until(stock_is_40, timeout=60), "the pickup was lost while inventory-service was down"
 
 
 def test_forecast_down_the_rest_keeps_working(api, store, charity, product, place):

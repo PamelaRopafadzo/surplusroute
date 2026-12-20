@@ -1,6 +1,6 @@
 """Plans a charity's pickup route whenever its claimed offers or its location change."""
 import json
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select

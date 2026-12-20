@@ -20,7 +20,6 @@ import statistics
 import time
 from pathlib import Path
 
-import pytest
 import websockets
 
 from tests.integration.conftest import API, WS, make_offer, visible_to, wait_until

@@ -1,6 +1,6 @@
 """Tests for publishing stock.updated events (M3 step 7)."""
 from app.events import build_event, publish_safely
-from tests.test_products_and_events import MANAGER, create_bread, event
+from tests.test_products_and_events import create_bread, event
 
 
 def test_stock_change_publishes_stock_updated(client, publisher):

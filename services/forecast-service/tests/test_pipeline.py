@@ -54,7 +54,7 @@ def test_slow_seller_with_close_expiry_raises_surplus_detected(db, publisher):
 
 
 def test_fast_seller_raises_no_alert(db, publisher):
-    stock = seed_sales(db, publisher, "milk", per_day=30, days=14)
+    seed_sales(db, publisher, "milk", per_day=30, days=14)
     publisher.sent.clear()
     result = handle_stock_updated(db, stock_event("STOCK_IN", 40, 40, product="milk",
                                                   expiry=TODAY + timedelta(days=3)), publisher)

@@ -4,7 +4,7 @@ from pathlib import Path
 from app.cache import MatrixCache
 from app.graph import StraightLine, load_network
 from app.main import travel_matrix
-from tests.conftest import GRID_NODES, DownRedis, DictRedis, make_token
+from tests.conftest import GRID_NODES, DownRedis, make_token
 
 CORNER, OPPOSITE = GRID_NODES[0], GRID_NODES[8]
 

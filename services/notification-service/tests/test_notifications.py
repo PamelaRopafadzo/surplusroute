@@ -79,7 +79,8 @@ def test_charity_receives_new_offer_live(client):
 def test_event_reaches_only_allowed_connections(client):
     with client.websocket_connect(f"/ws?token={token('manager', 'org-bakery')}") as store_ws, \
          client.websocket_connect(f"/ws?token={token('manager', 'org-cafe', 'ola')}") as other_ws:
-        store_ws.receive_json(); other_ws.receive_json()        # "connected" messages
+        store_ws.receive_json()                                  # "connected" messages
+        other_ws.receive_json()
         delivered = client.portal.call(hub.dispatch, event("surplus.detected", product_name="Croissant"))
         assert delivered == 1
         assert store_ws.receive_json()["event_type"] == "surplus.detected"

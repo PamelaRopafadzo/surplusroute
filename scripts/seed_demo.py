@@ -132,7 +132,8 @@ def seed_product(token, name, category, shelf, usual, today_multiple, rng):
         day = today - timedelta(days=days_ago)
         demand = max(1, round(usual * WEEKDAY_FACTOR[day.weekday()] * rng.uniform(0.85, 1.15)))
         delivered = round(demand * rng.uniform(1.05, 1.2))
-        at = lambda hour: datetime(day.year, day.month, day.day, hour, tzinfo=timezone.utc)
+        def at(hour, day=day):
+            return datetime(day.year, day.month, day.day, hour, tzinfo=timezone.utc)
         stock_event(token, product["id"], "STOCK_IN", delivered, at(6), day + timedelta(days=shelf))
         stock_event(token, product["id"], "SALE", demand, at(15))
         stock_event(token, product["id"], "WASTE", delivered - demand, at(20))   # end of day: shelf cleared
@@ -181,7 +182,7 @@ def main():
             seed_product(token, *product, rng)
         expected = sum(1 for p in store["products"] if p[4] >= 2)
         alerts = wait_for_alerts(token, expected)
-        print(f"  surplus alerts:")
+        print("  surplus alerts:")
         for a in alerts:
             print(f"    {a['name']:<22} stock {a['stock']:>4}  expected demand {a['expected_demand']:>6}"
                   f"  risk {round(a['score'] * 100)}%  ({a['forecast_method']})")
