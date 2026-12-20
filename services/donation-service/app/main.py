@@ -9,11 +9,12 @@ from fastapi import Depends, FastAPI, HTTPException, Query, status
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from app import models
+from app import consumer, models
 from app.auth import CurrentUser, current_user, require_roles
 from app.config import settings
 from app.db import Base, engine, get_db
 from app.events import Publisher, RabbitPublisher, build_event, publish_safely
+from app.matches import visible_to_charity
 from app.schemas import ClaimRequest, OfferCreate, OfferOut
 
 _publisher: Publisher = RabbitPublisher()
@@ -26,7 +27,12 @@ def get_publisher() -> Publisher:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    stop = None
+    if settings.consume_events:
+        _, stop = consumer.start()
     yield
+    if stop:
+        stop.set()
 
 
 app = FastAPI(title=settings.service_name, version=settings.service_version, lifespan=lifespan)
@@ -49,12 +55,11 @@ def _event_data(o: models.Offer) -> dict:
 
 
 def _visible_offer(db: Session, offer_id: str, user: CurrentUser) -> models.Offer:
-    """Stores see their own offers; charities see available offers and the ones they claimed."""
+    """Stores see their own offers; charities see available offers matched to them and the ones they claimed."""
     offer = db.get(models.Offer, offer_id)
     visible = offer is not None and (
         offer.organisation_id == user.organisation_id
-        or (user.role == "charity_coordinator"
-            and (offer.status == "AVAILABLE" or offer.claimed_by_org == user.organisation_id)))
+        or (user.role == "charity_coordinator" and visible_to_charity(db, offer, user.organisation_id)))
     if not visible:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Offer not found")
     return offer
@@ -83,7 +88,10 @@ def list_offers(status_filter: str | None = Query(default=None, alias="status"),
         query = select(models.Offer).where(models.Offer.organisation_id == user.organisation_id)
     if status_filter:
         query = query.where(models.Offer.status == status_filter.upper())
-    return [_out(o) for o in db.scalars(query.order_by(models.Offer.expiry_date, models.Offer.created_at))]
+    offers = db.scalars(query.order_by(models.Offer.expiry_date, models.Offer.created_at))
+    if user.role == "charity_coordinator":       # only offers matched to this charity (M4)
+        offers = [o for o in offers if visible_to_charity(db, o, user.organisation_id)]
+    return [_out(o) for o in offers]
 
 
 @app.get("/offers/{offer_id}", response_model=OfferOut, tags=["offers"])
@@ -103,8 +111,11 @@ def claim_offer(offer_id: str, body: ClaimRequest, db: Session = Depends(get_db)
     the database lets exactly one of them change the row; the other updates
     0 rows and gets 409 Conflict. No lock is held while users are deciding.
     """
-    if db.get(models.Offer, offer_id) is None:
+    offer = db.get(models.Offer, offer_id)
+    if offer is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Offer not found")
+    if offer.status == "AVAILABLE" and not visible_to_charity(db, offer, user.organisation_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This offer was matched to other charities")
     result = db.execute(
         update(models.Offer)
         .where(models.Offer.id == offer_id, models.Offer.version == body.version,
@@ -141,7 +152,8 @@ def complete_offer(offer_id: str, db: Session = Depends(get_db),
 
 @app.post("/offers/{offer_id}/cancel", response_model=OfferOut, tags=["offers"])
 def cancel_offer(offer_id: str, db: Session = Depends(get_db),
-                 user: CurrentUser = Depends(require_roles("manager"))) -> OfferOut:
+                 user: CurrentUser = Depends(require_roles("manager")),
+                 publisher: Publisher = Depends(get_publisher)) -> OfferOut:
     offer = _visible_offer(db, offer_id, user)
     if offer.organisation_id != user.organisation_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Offer not found")
@@ -149,4 +161,5 @@ def cancel_offer(offer_id: str, db: Session = Depends(get_db),
         raise HTTPException(status.HTTP_409_CONFLICT, f"Offer is {offer.status} and can no longer be cancelled")
     offer.status, offer.version = "CANCELLED", offer.version + 1
     db.commit()
+    publish_safely(publisher, "offer.cancelled", build_event("offer.cancelled", _event_data(offer)))
     return _out(offer)

@@ -5,7 +5,8 @@ never show a user something the REST APIs would hide from them.
 """
 from dataclasses import dataclass
 
-FORWARDED_EVENTS = ("surplus.detected", "offer.created", "offer.claimed", "pickup.completed")
+FORWARDED_EVENTS = ("surplus.detected", "offer.created", "offer.matched", "offer.claimed",
+                    "offer.cancelled", "pickup.completed")
 
 
 @dataclass(frozen=True)
@@ -26,9 +27,14 @@ def should_receive(event: dict, user: Subscriber) -> bool:
 
     if event_type == "surplus.detected":            # only the store's own staff
         return not is_charity and user.organisation_id == store
-    if event_type == "offer.created":                # store staff + every charity (new pin on the map)
-        return is_charity or user.organisation_id == store
-    if event_type == "offer.claimed":                # store + every charity (pin disappears or turns "claimed")
+    if event_type == "offer.created":                # store staff only; charities get the pin with offer.matched
+        return not is_charity and user.organisation_id == store
+    if event_type == "offer.matched":                # store + the charities matching chose (M4)
+        matched = data.get("charity_ids") or []
+        if is_charity:
+            return not matched or user.organisation_id in matched     # nobody fits: every charity sees it
+        return user.organisation_id == store
+    if event_type in ("offer.claimed", "offer.cancelled"):   # store + every charity (pin disappears)
         return is_charity or user.organisation_id == store
     if event_type == "pickup.completed":             # store + the charity that collected
         return user.organisation_id in (store, data.get("claimed_by_org"))

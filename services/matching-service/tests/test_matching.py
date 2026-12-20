@@ -1,0 +1,162 @@
+"""Matching offers to charities: k-d tree candidates + min-cost max-flow, driven by offer events."""
+import uuid
+from datetime import date, timedelta
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app import models
+from app.db import Base
+from app.pipeline import handle_event
+from tests.conftest import FakePublisher, make_token
+
+TODAY = date(2026, 12, 20)
+CENTRE = (52.2297, 21.0122)      # store pickup point, central Warsaw
+
+# Real Warsaw districts. From the centre: Praga ~3.3 km, Wola ~3.7 km, Bemowo ~7.6 km, Wawer far east ~13 km
+PRAGA = dict(organisation_id="praga", name="Food Bank Praga", lat=52.2510, lon=21.0450,
+             daily_capacity=50, categories="bakery,produce")
+WOLA = dict(organisation_id="wola", name="Caritas Wola", lat=52.2370, lon=20.9600,
+            daily_capacity=30, categories="bakery,dairy,prepared_meals")
+BEMOWO = dict(organisation_id="bemowo", name="Shelter Bemowo", lat=52.2550, lon=20.9100,
+              daily_capacity=100, categories="produce")
+FAR = dict(organisation_id="far", name="Pantry Otwock", lat=52.1050, lon=21.2620,
+           daily_capacity=500, categories="bakery,dairy,produce,prepared_meals,meat_fish,other")
+
+
+@pytest.fixture()
+def db():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)()
+    yield session
+    session.close()
+
+
+def _charities(db, *profiles):
+    for p in profiles:
+        db.add(models.Charity(**p))
+    db.commit()
+
+
+def _offer_event(event_type="offer.created", offer_id=None, category="bakery", quantity=20,
+                 where=CENTRE, expiry=TODAY + timedelta(days=1), claimed_by=None):
+    return {"event_id": str(uuid.uuid4()), "event_type": event_type, "data": {
+        "offer_id": offer_id or str(uuid.uuid4()), "organisation_id": "store", "product_id": "p1",
+        "product_name": "Rye bread", "category": category, "quantity": quantity,
+        "expiry_date": expiry.isoformat(), "pickup_lat": where[0] if where else None,
+        "pickup_lon": where[1] if where else None, "version": 1, "claimed_by_org": claimed_by}}
+
+
+def _matched(publisher, offer_id):
+    """charity_ids of the last offer.matched published for this offer, or None."""
+    found = [p["data"]["charity_ids"] for k, p in publisher.sent if k == "offer.matched"
+             and p["data"]["offer_id"] == offer_id]
+    return found[-1] if found else None
+
+
+def test_offer_goes_to_nearest_compatible_charity(db):
+    _charities(db, PRAGA, WOLA, BEMOWO)
+    pub, event = FakePublisher(), _offer_event(quantity=20)
+    handle_event(db, event, pub, TODAY)
+    assert _matched(pub, event["data"]["offer_id"]) == ["praga"]
+    plan = pub.sent[-1][1]["data"]["plan"]
+    assert plan[0]["units"] == 20 and 3.0 < plan[0]["km"] < 3.5
+
+
+def test_offer_larger_than_one_charity_is_split(db):
+    _charities(db, PRAGA, WOLA)
+    pub, event = FakePublisher(), _offer_event(quantity=70)
+    handle_event(db, event, pub, TODAY)
+    assert _matched(pub, event["data"]["offer_id"]) == ["praga", "wola"]
+    units = {e["charity_id"]: e["units"] for e in pub.sent[-1][1]["data"]["plan"]}
+    assert units == {"praga": 50, "wola": 20}
+
+
+def test_only_charities_accepting_the_category_are_matched(db):
+    _charities(db, PRAGA, WOLA, BEMOWO)
+    pub, event = FakePublisher(), _offer_event(category="dairy")
+    handle_event(db, event, pub, TODAY)
+    assert _matched(pub, event["data"]["offer_id"]) == ["wola"]
+
+
+def test_charities_outside_the_radius_are_ignored(db):
+    _charities(db, FAR)
+    pub, event = FakePublisher(), _offer_event()
+    handle_event(db, event, pub, TODAY)
+    assert _matched(pub, event["data"]["offer_id"]) == []        # nobody fits: shown to every charity
+
+
+def test_offer_without_pickup_location_is_not_matched(db):
+    _charities(db, PRAGA)
+    pub = FakePublisher()
+    handle_event(db, _offer_event(where=None), pub, TODAY)
+    assert pub.sent == []
+
+
+def test_claim_uses_up_capacity_for_later_offers(db):
+    _charities(db, PRAGA, WOLA)
+    pub, first = FakePublisher(), _offer_event(quantity=40)
+    handle_event(db, first, pub, TODAY)
+    handle_event(db, _offer_event("offer.claimed", offer_id=first["data"]["offer_id"], quantity=40,
+                                  claimed_by="praga"), pub, TODAY)
+    second = _offer_event(quantity=30)
+    handle_event(db, second, pub, TODAY)
+    units = {e["charity_id"]: e["units"] for e in pub.sent[-1][1]["data"]["plan"]}
+    assert units == {"praga": 10, "wola": 20}                   # Praga has only 10 of its 50 left today
+    assert db.get(models.OpenOffer, first["data"]["offer_id"]) is None
+
+
+def test_new_offer_can_move_an_earlier_offer_to_another_charity(db):
+    """The whole plan is re-solved, as in the M2 example where greedy would block a later offer."""
+    near_both = dict(PRAGA, organisation_id="x", lat=52.2400, lon=21.0122, daily_capacity=20)
+    farther = dict(WOLA, organisation_id="y", lat=52.2297, lon=20.9700, daily_capacity=20, categories="bakery")
+    _charities(db, near_both, farther)
+    pub = FakePublisher()
+    a = _offer_event(quantity=20, where=(52.2297, 20.9950))          # between x and y
+    handle_event(db, a, pub, TODAY)
+    assert _matched(pub, a["data"]["offer_id"]) == ["x"]
+    b = _offer_event(quantity=20, where=(52.2500, 21.0122))          # close to x, far from y
+    handle_event(db, b, pub, TODAY)
+    assert _matched(pub, b["data"]["offer_id"]) == ["x"]
+    assert _matched(pub, a["data"]["offer_id"]) == ["y"]             # a was re-published with y
+
+
+def test_duplicate_event_is_ignored(db):
+    _charities(db, PRAGA)
+    pub, event = FakePublisher(), _offer_event()
+    handle_event(db, event, pub, TODAY)
+    assert handle_event(db, event, pub, TODAY) == "duplicate"
+    assert len(pub.sent) == 1
+
+
+def test_expired_offers_are_not_matched(db):
+    _charities(db, PRAGA)
+    pub = FakePublisher()
+    handle_event(db, _offer_event(expiry=TODAY - timedelta(days=1)), pub, TODAY)
+    assert pub.sent == []
+
+
+def test_cancelled_offer_is_removed(db):
+    _charities(db, PRAGA)
+    pub, event = FakePublisher(), _offer_event()
+    handle_event(db, event, pub, TODAY)
+    handle_event(db, _offer_event("offer.cancelled", offer_id=event["data"]["offer_id"]), pub, TODAY)
+    assert db.get(models.OpenOffer, event["data"]["offer_id"]) is None
+
+
+def test_other_events_are_ignored(db):
+    assert handle_event(db, {"event_id": "e1", "event_type": "stock.updated", "data": {}}, FakePublisher()) == "ignored"
+
+
+def test_saving_a_profile_rematches_open_offers(client, publisher):
+    with client.session_factory() as session:
+        handle_event(session, _offer_event(offer_id="o1", where=(52.2500, 21.0400),
+                                          expiry=date.today() + timedelta(days=1)), publisher)
+    assert _matched(publisher, "o1") == []                              # no charities yet
+    body = {"name": "Food Bank Praga", "lat": 52.2510, "lon": 21.0450, "daily_capacity": 50,
+            "categories": ["bakery"]}
+    client.put("/charities/me", json=body, headers=make_token(org="praga"))
+    assert _matched(publisher, "o1") == ["praga"]

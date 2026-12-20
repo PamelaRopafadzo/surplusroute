@@ -5,6 +5,8 @@ import { useLiveEvents } from "../useLiveEvents.js";
 const EVENT_LABELS = {
   "surplus.detected": "Surplus alert",
   "offer.created": "Offer published",
+  "offer.matched": "Offer matched",
+  "offer.cancelled": "Offer cancelled",
   "offer.claimed": "Offer claimed",
   "pickup.completed": "Pickup completed",
 };
@@ -82,7 +84,9 @@ export default function AdminDashboard({ token }) {
               <li key={e.event_id}>
                 <strong>{EVENT_LABELS[e.event_type]}</strong>
                 <span className="muted">
-                  {e.data.product_name}{e.data.quantity ? ` · ${e.data.quantity} units` : ""} · {e.at.toLocaleTimeString()}
+                  {e.data.product_name}{e.data.quantity ? ` · ${e.data.quantity} units` : ""}
+                  {e.event_type === "offer.matched" && ` · to ${e.data.charity_ids?.length || "all"} ${e.data.charity_ids?.length === 1 ? "charity" : "charities"}`}
+                  {" · "}{e.at.toLocaleTimeString()}
                 </span>
               </li>
             ))}

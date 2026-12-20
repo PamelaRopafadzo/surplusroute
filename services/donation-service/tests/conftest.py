@@ -3,6 +3,7 @@ import os
 
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["JWT_SECRET"] = "test-secret"
+os.environ["CONSUME_EVENTS"] = "false"
 
 from datetime import datetime, timedelta, timezone
 
@@ -52,5 +53,6 @@ def client(publisher):
     app.dependency_overrides[db_module.get_db] = override_get_db
     app.dependency_overrides[get_publisher] = lambda: publisher
     with TestClient(app) as c:
+        c.session_factory = TestingSession
         yield c
     app.dependency_overrides.clear()

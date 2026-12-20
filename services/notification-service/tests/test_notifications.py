@@ -1,4 +1,4 @@
-"""Tests for routing rules and live WebSocket delivery (M3 step 12)."""
+"""Tests for routing rules and live WebSocket delivery (M3 step 12, matching rules M4)."""
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
@@ -25,10 +25,27 @@ def test_surplus_alert_goes_only_to_the_store():
     assert not should_receive(e, OTHER_STORE) and not should_receive(e, FOODBANK)
 
 
-def test_new_offer_goes_to_store_and_all_charities():
+def test_new_offer_goes_only_to_the_store_until_it_is_matched():
     e = event("offer.created")
-    assert should_receive(e, STORE) and should_receive(e, FOODBANK) and should_receive(e, SHELTER)
-    assert not should_receive(e, OTHER_STORE)
+    assert should_receive(e, STORE)
+    assert not should_receive(e, FOODBANK) and not should_receive(e, OTHER_STORE)
+
+
+def test_matched_offer_goes_to_store_and_chosen_charities_only():
+    e = event("offer.matched", charity_ids=["org-foodbank"])
+    assert should_receive(e, STORE) and should_receive(e, FOODBANK)
+    assert not should_receive(e, SHELTER) and not should_receive(e, OTHER_STORE)
+
+
+def test_offer_nobody_fits_goes_to_every_charity():
+    e = event("offer.matched", charity_ids=[])
+    assert should_receive(e, FOODBANK) and should_receive(e, SHELTER)
+
+
+def test_claimed_or_cancelled_offer_reaches_all_charities():
+    for event_type in ("offer.claimed", "offer.cancelled"):
+        e = event(event_type)
+        assert should_receive(e, FOODBANK) and should_receive(e, SHELTER) and should_receive(e, STORE)
 
 
 def test_completed_pickup_goes_to_store_and_collecting_charity_only():
@@ -50,10 +67,11 @@ def test_websocket_rejects_invalid_token(client):
 def test_charity_receives_new_offer_live(client):
     with client.websocket_connect(f"/ws?token={token('charity_coordinator', 'org-foodbank')}") as ws:
         assert ws.receive_json()["event_type"] == "connected"
-        delivered = client.portal.call(hub.dispatch, event("offer.created", product_name="Bread"))
+        delivered = client.portal.call(hub.dispatch, event("offer.matched", product_name="Bread",
+                                                           charity_ids=["org-foodbank"]))
         assert delivered == 1
         message = ws.receive_json()
-        assert message["event_type"] == "offer.created"
+        assert message["event_type"] == "offer.matched"
         assert message["data"]["product_name"] == "Bread"
 
 

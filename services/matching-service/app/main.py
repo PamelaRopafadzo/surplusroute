@@ -1,4 +1,4 @@
-"""matching-service: charity profiles now; nearby search and assignment in the next steps.
+"""matching-service: charity profiles and matching offers to charities (M2 6.4 + 6.5).
 
 Run locally with:  uvicorn app.main:app --reload --port 8006
 """
@@ -8,20 +8,32 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import models
+from app import consumer, models
 from app.auth import CurrentUser, require_roles
 from app.config import settings
 from app.db import Base, engine, get_db
+from app.events import Publisher, RabbitPublisher
+from app.matching import rematch
 from app.schemas import CharityProfileIn, CharityProfileOut
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    stop = None
+    if settings.consume_events:
+        _, stop = consumer.start()
     yield
+    if stop:
+        stop.set()
 
 
 app = FastAPI(title=settings.service_name, version=settings.service_version, lifespan=lifespan)
+_publisher: Publisher = RabbitPublisher()
+
+
+def get_publisher() -> Publisher:
+    return _publisher
 
 
 @app.get("/health", tags=["health"])
@@ -36,14 +48,19 @@ def _out(c: models.Charity) -> CharityProfileOut:
 
 @app.put("/charities/me", response_model=CharityProfileOut, tags=["charities"])
 def save_my_profile(body: CharityProfileIn, db: Session = Depends(get_db),
-                    user: CurrentUser = Depends(require_roles("charity_coordinator"))) -> CharityProfileOut:
-    """Create or update the signed-in charity's location, capacity and accepted food."""
+                    user: CurrentUser = Depends(require_roles("charity_coordinator")),
+                    publisher: Publisher = Depends(get_publisher)) -> CharityProfileOut:
+    """Create or update the signed-in charity's location, capacity and accepted food.
+
+    A new or moved charity can change the best plan, so open offers are re-matched.
+    """
     charity = db.get(models.Charity, user.organisation_id) or models.Charity(organisation_id=user.organisation_id)
     charity.name, charity.lat, charity.lon = body.name, body.lat, body.lon
     charity.daily_capacity = body.daily_capacity
     charity.categories = ",".join(c.value for c in body.categories)
     db.add(charity)
     db.commit()
+    rematch(db, publisher)
     return _out(charity)
 
 

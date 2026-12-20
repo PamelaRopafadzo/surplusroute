@@ -43,3 +43,22 @@ class Offer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OfferMatch(Base):
+    """Which charities matching-service chose for an offer (from offer.matched).
+
+    No row yet, or an empty list, means the offer is visible to every charity:
+    food is never hidden just because matching is slow, down or found nobody.
+    """
+    __tablename__ = "offer_matches"
+
+    offer_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    charity_ids: Mapped[str] = mapped_column(String(2000), default="")    # comma-separated
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class ProcessedEvent(Base):
+    __tablename__ = "processed_events"
+
+    event_id: Mapped[str] = mapped_column(String(36), primary_key=True)
