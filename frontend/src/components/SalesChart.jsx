@@ -73,7 +73,8 @@ export default function SalesChart({ history, forecast, name }) {
           )}
         </svg>
         {h && (
-          <div className="chart-tip" style={{ left: `${(x(hover) / W) * 100}%` }}>
+          <div className="chart-tip" style={{ left: `${(x(hover) / W) * 100}%`,
+            transform: x(hover) > W * 0.85 ? "translateX(-100%)" : x(hover) < W * 0.15 ? "none" : "translateX(-50%)" }}>
             <strong>{Math.round(h.units * 10) / 10}</strong> {h.kind === "sold" ? "sold" : "expected"}
             <span>{shortDate(h.day)}</span>
           </div>

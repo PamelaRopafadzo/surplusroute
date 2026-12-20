@@ -70,7 +70,15 @@ export default function CharityMap({ token, user }) {
       setOffers((current) => ({ ...current, [updated.id]: updated }));
       const part = updated.quantity < offer.quantity ? ` of ${offer.quantity}` : "";
       setMessage(`Claimed ${updated.quantity}${part} × ${updated.product_name}. Please collect before ${updated.expiry_date}.`);
-      if (part) await load();             // the offer was split: show the remaining part correctly
+      if (part) {
+        // The offer was split: the rest stays on the map only if it is still there. A live
+        // offer.matched event may already have moved it to other charities; reloading the
+        // list here could put it back from an older answer (found while filming the demo, M6).
+        const rest = offer.quantity - updated.quantity;
+        setOffers((current) => (current[offer.id]
+          ? { ...current, [offer.id]: { ...current[offer.id], quantity: rest, version: offer.version + 1 } }
+          : current));
+      }
     } catch (err) {
       if (err.status === 409) {
         setMessage("Another charity claimed this offer first.");
@@ -79,6 +87,17 @@ export default function CharityMap({ token, user }) {
         setMessage("This offer was matched to other charities.");
         await load();
       } else setMessage(err.message);
+    }
+  };
+
+  // The charity confirms it has collected the food: stock goes down at the store (M6)
+  const collect = async (offer) => {
+    try {
+      await api(`/offers/${offer.id}/complete`, { token, method: "POST" });
+      remove(offer.id);
+      setMessage(`Collected ${offer.quantity} × ${offer.product_name}. Thank you!`);
+    } catch (err) {
+      setMessage(err.message);
     }
   };
 
@@ -113,7 +132,7 @@ export default function CharityMap({ token, user }) {
                   <span>{o.quantity} units · expires {o.expiry_date}</span>
                   {o.status === "AVAILABLE"
                     ? <button className="btn-primary" onClick={() => claim(o)}>{claimLabel(o)}</button>
-                    : <em>Claimed by you</em>}
+                    : <button onClick={() => collect(o)}>Mark as collected</button>}
                 </div>
               </Popup>
             </CircleMarker>
@@ -159,6 +178,7 @@ export default function CharityMap({ token, user }) {
               <span><strong>{o.product_name}</strong> · {o.quantity} units{o.km != null && ` · ${o.km.toFixed(1)} km`}</span>
               <span className="muted">expires {o.expiry_date} · {o.status.toLowerCase()}</span>
               {o.status === "AVAILABLE" && <button onClick={() => claim(o)}>{claimLabel(o)}</button>}
+              {o.status === "CLAIMED" && <button onClick={() => collect(o)}>Mark as collected</button>}
             </li>
           ))}
         </ul>
