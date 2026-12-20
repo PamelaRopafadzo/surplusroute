@@ -67,11 +67,8 @@ def test_seasonal_naive_repeats_last_week():
     assert seasonal_naive_forecast(BREAD, 7) == BREAD[-7:]
 
 
-def test_preview_endpoint():
-    from fastapi.testclient import TestClient
-
-    from app.main import app
-    response = TestClient(app).post("/forecasts/preview", json={"daily_sales": BREAD, "horizon": 3})
+def test_preview_endpoint(client):
+    response = client.post("/forecasts/preview", json={"daily_sales": BREAD, "horizon": 3})
     assert response.status_code == 200
     assert response.json()["method"] == "holt_winters"
     assert response.json()["forecast"] == [23.04, 25.14, 24.3]

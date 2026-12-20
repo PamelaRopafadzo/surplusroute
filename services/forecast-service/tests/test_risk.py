@@ -1,9 +1,6 @@
 """Tests for surplus risk scores and top-k alerts (M2, algorithm 6.2)."""
 import random
 
-from fastapi.testclient import TestClient
-
-from app.main import app
 from app.risk import expected_demand, is_alert, risk_score, top_k
 
 # M2 section 6.2 worked example: (stock, demand until expiry)
@@ -55,14 +52,14 @@ def test_alert_threshold():
     assert not is_alert(risk_score("m", "Milk", 40, 38), 0.3)
 
 
-def test_risk_preview_endpoint_ranks_products():
+def test_risk_preview_endpoint_ranks_products(client):
     flat = [10.0] * 14
     body = {"top": 2, "products": [
         {"product_id": "a", "name": "Bread", "stock": 40, "days_until_expiry": 2, "daily_sales": flat},
         {"product_id": "b", "name": "Milk", "stock": 18, "days_until_expiry": 2, "daily_sales": flat},
         {"product_id": "c", "name": "Cake", "stock": 25, "days_until_expiry": 1, "daily_sales": flat},
     ]}
-    response = TestClient(app).post("/risk/preview", json=body)
+    response = client.post("/risk/preview", json=body)
     assert response.status_code == 200
     items = response.json()
     assert [i["name"] for i in items] == ["Cake", "Bread"]   # 0.6 and 0.5

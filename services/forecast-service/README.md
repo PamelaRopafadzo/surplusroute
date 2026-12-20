@@ -6,6 +6,7 @@ Sales forecasting (M2, algorithm 6.1) and surplus risk scores with top-k alerts 
 |---|---|
 | `POST /forecasts/preview` | Forecast from a list of daily sales (try it in `/docs`) |
 | `POST /risk/preview` | Score a list of products and return the k riskiest, with alerts |
+| `GET /alerts?top=10` | The riskiest products of the logged-in user's organisation (JWT required) |
 | `GET /health` | Health check |
 
 ## How the forecast works
@@ -23,6 +24,16 @@ The M2 worked example (14 days of bread sales) gives level 29.44, trend 0.29 and
 
 ## How the risk score works
 For each product, expected demand is the forecast sales from today until expiry, expected surplus is `max(0, stock − demand)` and the risk score is `surplus ÷ stock` (0 = safe, 1 = nothing will sell). A product is flagged as an alert from a score of 0.3 (setting `ALERT_THRESHOLD`). The k riskiest products are found in one pass with a min-heap of size k: O(p log k) time and O(k) memory, instead of sorting everything in O(p log p). With the M2 example the top 3 are Croissant 0.76, Salad 0.68 and Bread 0.58, which `tests/test_risk.py` checks against a full sort.
+
+## Event pipeline (first end-to-end slice)
+`stock.updated` (from inventory-service) → update this service's own sales history and stock copy → Holt-Winters forecast → risk score → if the product **becomes** an alert, publish `surplus.detected`.
+
+- The service keeps its own data in `forecast_db` (`product_state`, `daily_sales`, `risk_scores`), so it never reads another service's database.
+- The queue `forecast-service.stock-updated` is durable, and events are acknowledged only after they are processed.
+- Each `event_id` is stored in `processed_events`, so an event delivered twice is applied only once (idempotent consumer).
+- A product is only flagged once it has sales history and a known expiry date; otherwise every new product would look 100% at risk.
+- `surplus.detected` is published once, when a product crosses the alert threshold, not on every update.
+- Simplification for M3: the expiry date is taken from the latest `STOCK_IN`; batch-level expiry is planned for M4.
 
 ## Run the tests
 ```bash

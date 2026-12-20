@@ -2,14 +2,32 @@
 
 Run locally with:  uvicorn app.main:app --reload --port 8003
 """
-from fastapi import FastAPI
-from pydantic import BaseModel, Field
+from contextlib import asynccontextmanager
 
+from fastapi import Depends, FastAPI, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import consumer, models
+from app.auth import CurrentUser, current_user
 from app.config import settings
+from app.db import Base, engine, get_db
 from app.forecasting import forecast_sales
 from app.risk import expected_demand, is_alert, risk_score, top_k
 
-app = FastAPI(title=settings.service_name, version=settings.service_version)
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    stop = None
+    if settings.consume_events:
+        _, stop = consumer.start()
+    yield
+    if stop:
+        stop.set()
+
+
+app = FastAPI(title=settings.service_name, version=settings.service_version, lifespan=lifespan)
 
 
 class ForecastRequest(BaseModel):
@@ -72,3 +90,28 @@ def preview_risk(body: RiskRequest) -> list[RiskItem]:
         scores.append(risk_score(p.product_id, p.name, p.stock, expected_demand(forecast, p.days_until_expiry)))
     return [RiskItem(**item.__dict__, alert=is_alert(item, settings.alert_threshold))
             for item in top_k(scores, body.top)]
+
+
+class AlertOut(BaseModel):
+    product_id: str
+    name: str
+    stock: int
+    expected_demand: float
+    expected_surplus: float
+    score: float
+    days_until_expiry: int
+    forecast_method: str
+    alert: bool
+
+
+@app.get("/alerts", response_model=list[AlertOut], tags=["risk"])
+def list_alerts(top: int = Query(default=10, ge=1, le=100), only_alerts: bool = True,
+                db: Session = Depends(get_db), user: CurrentUser = Depends(current_user)) -> list[AlertOut]:
+    """The riskiest products of the user's own organisation, highest score first."""
+    query = select(models.RiskRecord).where(models.RiskRecord.organisation_id == user.organisation_id)
+    if only_alerts:
+        query = query.where(models.RiskRecord.alert.is_(True))
+    rows = db.scalars(query.order_by(models.RiskRecord.score.desc(), models.RiskRecord.product_id).limit(top))
+    return [AlertOut(product_id=r.product_id, name=r.name, stock=r.stock, expected_demand=r.expected_demand,
+                     expected_surplus=r.expected_surplus, score=r.score, days_until_expiry=r.days_until_expiry,
+                     forecast_method=r.forecast_method, alert=r.alert) for r in rows]
