@@ -189,8 +189,11 @@ def _claim_part(db: Session, publisher: Publisher, offer: models.Offer, version:
                         claimed_at=datetime.now(timezone.utc))
     db.add(part)
     db.flush()
-    outbox.add(db, "offer.reduced", build_event("offer.reduced", _event_data(offer)))
+    # Claimed part first: matching then already counts this charity's capacity as used when it
+    # re-plans the rest. In the other order the rest was briefly planned back to the same charity,
+    # and a second charity claiming in that moment was refused (found by an integration test, M6).
     outbox.add(db, "offer.claimed", build_event("offer.claimed", _event_data(part)))
+    outbox.add(db, "offer.reduced", build_event("offer.reduced", _event_data(offer)))
     db.commit()
     outbox.relay(db, publisher)
     return _out(part)

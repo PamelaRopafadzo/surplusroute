@@ -125,9 +125,11 @@ def test_offer_is_split_between_charities_by_capacity(api, store, charity, produ
     """M5: a charity claims only its planned share (its free capacity); the rest stays for the next charity."""
     api.ok("PUT", "/charities/me", {"name": "Integration charity", "lat": place[0], "lon": place[1],
                                     "daily_capacity": 12, "categories": ["meat_fish"]}, charity["token"])
+    # Both charities sit at the pickup point, with 12 + 8 = 20 units free: placing all 20 at zero
+    # distance is only possible as 12 + 8, so charities left by earlier test runs cannot change the plan.
     neighbour = register(api, "charity_coordinator", "charity", "neighbour")
-    api.ok("PUT", "/charities/me", {"name": "Neighbour", "lat": place[0] + 0.005, "lon": place[1],
-                                    "daily_capacity": 30, "categories": ["meat_fish"]}, neighbour["token"])
+    api.ok("PUT", "/charities/me", {"name": "Neighbour", "lat": place[0], "lon": place[1],
+                                    "daily_capacity": 8, "categories": ["meat_fish"]}, neighbour["token"])
     offer = make_offer(api, store, product, place, quantity=20)
 
     seen = wait_until(lambda: (o := visible_to(api, charity, offer["id"])) and o.get("planned_units") == 12 and o)

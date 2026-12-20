@@ -35,8 +35,8 @@ def test_claim_defaults_to_the_planned_share_and_splits_the_offer(client, publis
     rest = client.get(f"/offers/{offer['id']}", headers=STORE).json()
     assert (rest["quantity"], rest["status"], rest["version"]) == (8, "AVAILABLE", offer["version"] + 1)
     keys = [k for k, _ in publisher.sent[-2:]]
-    assert keys == ["offer.reduced", "offer.claimed"]
-    assert publisher.sent[-1][1]["data"]["quantity"] == 12
+    assert keys == ["offer.claimed", "offer.reduced"]          # claimed part first (see _claim_part)
+    assert publisher.sent[-2][1]["data"]["quantity"] == 12
 
 
 def test_the_rest_can_be_claimed_by_the_other_charity(client):
