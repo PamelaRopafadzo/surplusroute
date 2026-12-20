@@ -140,6 +140,25 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  routing-service:
+    build: ./services/routing-service
+    container_name: surplusroute-routing
+    environment:
+      SERVICE_NAME: routing-service
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/routing_db
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8007:8000"     # http://localhost:8007/docs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
   frontend:
     build: ./frontend
     container_name: surplusroute-frontend
@@ -152,6 +171,7 @@ services:
       - donation-service
       - notification-service
       - matching-service
+      - routing-service
 
 volumes:
   postgres_data:

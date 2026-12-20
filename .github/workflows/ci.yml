@@ -25,6 +25,7 @@ jobs:
           - donation-service
           - notification-service
           - matching-service
+          - routing-service
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
