@@ -40,6 +40,10 @@ class StockEventCreate(BaseModel):
     type: EventType
     quantity: int = Field(gt=0, le=100_000, description="Always positive; the type decides the sign")
     expiry_date: date | None = None
+    occurred_at: datetime | None = Field(
+        default=None,
+        description="When it happened, for importing past records (e.g. from a till system). "
+                    "Managers only, at most 90 days back, never in the future. Default: now.")
 
 
 class StockEventOut(BaseModel):

@@ -24,13 +24,13 @@ class Publisher(Protocol):
     def publish(self, routing_key: str, payload: dict) -> None: ...
 
 
-def build_event(event_type: str, data: dict) -> dict:
+def build_event(event_type: str, data: dict, occurred_at: datetime | None = None) -> dict:
     """Wrap data in a standard envelope used by every SurplusRoute event."""
     return {
         "event_id": str(uuid.uuid4()),
         "event_type": event_type,
         "source": settings.service_name,
-        "occurred_at": datetime.now(timezone.utc).isoformat(),
+        "occurred_at": (occurred_at or datetime.now(timezone.utc)).isoformat(),
         "data": data,
     }
 

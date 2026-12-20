@@ -3,6 +3,7 @@
 Run locally with:  uvicorn app.main:app --reload --port 8002
 """
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import select
@@ -73,6 +74,7 @@ def record_stock_event(body: StockEventCreate, db: Session = Depends(get_db),
                        user: CurrentUser = Depends(require_roles("manager", "staff")),
                        publisher: Publisher = Depends(get_publisher)) -> StockEventOut:
     product = _own_product(db, body.product_id, user)
+    occurred_at = _check_occurred_at(body.occurred_at, user)
     if body.type.value == "STOCK_IN" and body.expiry_date is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "STOCK_IN needs an expiry_date")
     signed = SIGN[body.type.value] * body.quantity
@@ -80,7 +82,8 @@ def record_stock_event(body: StockEventCreate, db: Session = Depends(get_db),
         raise HTTPException(status.HTTP_409_CONFLICT, "Not enough stock for this sale or waste")
     event = models.StockEvent(product_id=product.id, organisation_id=user.organisation_id,
                               type=body.type.value, quantity=signed,
-                              expiry_date=body.expiry_date, recorded_by=user.id)
+                              expiry_date=body.expiry_date, recorded_by=user.id,
+                              **({"recorded_at": occurred_at} if occurred_at else {}))
     db.add(event)
     db.commit()
     maybe_snapshot(db, product.id)
@@ -94,8 +97,27 @@ def record_stock_event(body: StockEventCreate, db: Session = Depends(get_db),
         "quantity": event.quantity,
         "expiry_date": event.expiry_date.isoformat() if event.expiry_date else None,
         "current_stock": current_stock(db, product.id).stock,
-    }))
+    }, occurred_at=occurred_at))
     return _event_out(event)
+
+
+MAX_BACKFILL = timedelta(days=90)
+
+
+def _check_occurred_at(occurred_at: datetime | None, user: CurrentUser) -> datetime | None:
+    """Past records may be imported by managers only, and only for the last 90 days."""
+    if occurred_at is None:
+        return None
+    if user.role != "manager":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only managers can import past records")
+    if occurred_at.tzinfo is None:
+        occurred_at = occurred_at.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    if occurred_at > now + timedelta(minutes=5):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "occurred_at cannot be in the future")
+    if occurred_at < now - MAX_BACKFILL:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "occurred_at can be at most 90 days ago")
+    return occurred_at
 
 
 @app.get("/products/{product_id}/events", response_model=list[StockEventOut], tags=["stock"])
