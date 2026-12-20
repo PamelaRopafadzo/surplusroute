@@ -1,4 +1,4 @@
-# On each push and pull request: lint, every service's tests, the frontend build,
+# On each push and pull request: lint, type checks and tests of every service, the frontend build,
 # and the whole system in Docker with the integration and failure tests.
 name: CI
 
@@ -50,6 +50,8 @@ jobs:
           cache-dependency-path: services/${{ matrix.service }}/requirements*.txt
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
+      - name: Type check (mypy)
+        run: pip install mypy==1.14.1 && mypy app --ignore-missing-imports
       - name: Run tests
         run: python -m pytest -v
 

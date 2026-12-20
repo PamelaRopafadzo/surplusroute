@@ -103,6 +103,7 @@ def forecast_sales(sales: list[float], horizon: int = 3, m: int = SEASON) -> For
         error = mae(test, fit_holt_winters(train, a, b, g, m).forecast(m))
         if best is None or error < best[0]:
             best = (error, a, b, g)
+    assert best is not None                  # the grid is never empty
     error, a, b, g = best
     if error >= baseline:
         return ForecastResult("seasonal_naive", [round(x, 2) for x in seasonal_naive_forecast(sales, horizon, m)],

@@ -61,6 +61,7 @@ def plan(db: Session, today: date) -> dict[str, list[dict]]:
         if tree is None:              # no charity accepts this food
             fallback[o.offer_id] = []
             continue
+        assert o.pickup_lat is not None and o.pickup_lon is not None     # filtered above
         here = project(o.pickup_lat, o.pickup_lon)
         nearby = tree.nearest(here, settings.max_candidates, settings.radius_km)
         for km, cid in nearby:
@@ -85,6 +86,8 @@ def rematch(db: Session, publisher: Publisher, today: date | None = None) -> lis
     changed = []
     for offer_id, entries in plan(db, today).items():
         offer = db.get(models.OpenOffer, offer_id)
+        if offer is None:
+            continue
         charity_ids = [e["charity_id"] for e in entries]
         # republish when the charities change, and when the offer itself changed (e.g. part was claimed)
         encoded = json.dumps([charity_ids, offer.version, offer.quantity])

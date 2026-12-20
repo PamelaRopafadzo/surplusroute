@@ -32,7 +32,7 @@ class RoadNetwork:
 
     def snap(self, lat: float, lon: float) -> int:
         """Nearest road node to a location (k-d tree, M2 6.4)."""
-        return self.tree.nearest(project(lat, lon), 1)[0][1]
+        return int(self.tree.nearest(project(lat, lon), 1)[0][1])
 
     def matrix(self, points: list[tuple[float, float]]) -> tuple[list[list[float]], list[list[list[list[float]]]]]:
         """Travel minutes between every pair of points, and the road path for each pair.

@@ -54,11 +54,12 @@ def maybe_snapshot(db: Session, product_id: str) -> bool:
     snapshot = db.get(models.StockSnapshot, product_id)
     after = snapshot.last_event_id if snapshot else 0
     pending = db.scalar(select(func.count()).select_from(models.StockEvent)
-                        .where(models.StockEvent.product_id == product_id, models.StockEvent.id > after))
+                        .where(models.StockEvent.product_id == product_id, models.StockEvent.id > after)) or 0
     if pending < SNAPSHOT_EVERY:
         return False
     reading = current_stock(db, product_id)
-    last_id = db.scalar(select(func.max(models.StockEvent.id)).where(models.StockEvent.product_id == product_id))
+    last_id = db.scalar(select(func.max(models.StockEvent.id))
+                        .where(models.StockEvent.product_id == product_id)) or 0
     if snapshot is None:
         db.add(models.StockSnapshot(product_id=product_id, stock=reading.stock, last_event_id=last_id))
     else:

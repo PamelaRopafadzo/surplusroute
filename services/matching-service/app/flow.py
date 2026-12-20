@@ -69,12 +69,13 @@ class MinCostFlow:
             ds = dist[sink]
             for v in range(n):
                 potential[v] += dist[v] if done[v] else ds
-            push, v, path = math.inf, sink, []              # bottleneck capacity along the path
-            while v != source:
+            path: list[int] = []
+            v = sink
+            while v != source:                              # walk back along the shortest path
                 e = parent[v]
                 path.append(e)
-                push = min(push, cap[e])
                 v = to[e ^ 1]
+            push = min(cap[e] for e in path)                # bottleneck capacity along the path
             for e in path:
                 cap[e] -= push
                 cap[e ^ 1] += push

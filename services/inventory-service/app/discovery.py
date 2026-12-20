@@ -46,8 +46,8 @@ class Registrar:
     def __init__(self, name: str, tags: list[str], consul_url: str | None = None,
                  address: str | None = None, port: int | None = None):
         self.consul_url = (consul_url if consul_url is not None else os.environ.get("CONSUL_URL", "")).rstrip("/")
-        self.body = registration(name, address or os.environ.get("SERVICE_ADDRESS", name),
-                                 port or int(os.environ.get("SERVICE_PORT", "8000")), tags)
+        address = address or os.environ.get("SERVICE_ADDRESS") or name
+        self.body = registration(name, address, port or int(os.environ.get("SERVICE_PORT", "8000")), tags)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 

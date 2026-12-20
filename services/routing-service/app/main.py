@@ -55,7 +55,7 @@ async def lifespan(_: FastAPI):
     get_network()             # load the road network once at start-up
     stop = None
     if settings.consume_events:
-        _, stop = consumer.start()
+        _thread, stop = consumer.start()
     registrar.start()
     yield
     registrar.stop()

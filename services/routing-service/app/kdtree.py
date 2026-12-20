@@ -6,6 +6,7 @@ answers "K nearest" and "all within r km" queries in O(log c) on average.
 """
 import heapq
 import math
+from typing import Any
 from dataclasses import dataclass
 
 WARSAW_CENTRE = (52.2297, 21.0122)
@@ -22,14 +23,14 @@ def project(lat: float, lon: float, origin: tuple[float, float] = WARSAW_CENTRE)
 @dataclass
 class _Node:
     point: tuple[float, float]
-    key: str
+    key: Any
     axis: int
     left: "_Node | None" = None
     right: "_Node | None" = None
 
 
 class KDTree:
-    def __init__(self, items: list[tuple[str, tuple[float, float]]]):
+    def __init__(self, items: list[tuple[Any, tuple[float, float]]]):
         """items: (key, (x, y)) pairs. Build O(c log c) by splitting at the median."""
         self.size = len(items)
         self.root = self._build(list(items), depth=0)
@@ -43,9 +44,9 @@ class KDTree:
         key, point = items[mid]
         return _Node(point, key, axis, self._build(items[:mid], depth + 1), self._build(items[mid + 1:], depth + 1))
 
-    def nearest(self, target: tuple[float, float], k: int) -> list[tuple[float, str]]:
+    def nearest(self, target: tuple[float, float], k: int) -> list[tuple[float, Any]]:
         """The k closest items as (distance km, key), closest first."""
-        best: list[tuple[float, str]] = []          # max-heap of the k best, stored as (-distance, key)
+        best: list[tuple[float, Any]] = []          # max-heap of the k best, stored as (-distance, key)
 
         def visit(node):
             if node is None:
@@ -65,7 +66,7 @@ class KDTree:
             visit(self.root)
         return sorted((-negd, key) for negd, key in best)
 
-    def within(self, target: tuple[float, float], radius: float) -> list[tuple[float, str]]:
+    def within(self, target: tuple[float, float], radius: float) -> list[tuple[float, Any]]:
         """Every item within `radius` km as (distance km, key), closest first."""
         found = []
 

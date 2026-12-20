@@ -27,7 +27,7 @@ async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
     stop = None
     if settings.consume_events:
-        _, stop = consumer.start()
+        _thread, stop = consumer.start()
     registrar.start()
     yield
     registrar.stop()

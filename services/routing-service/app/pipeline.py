@@ -41,7 +41,7 @@ def plan_for(db: Session, charity_id: str, network, cache: MatrixCache, now: dat
                       "lat": p.lat, "lon": p.lon, "arrive_minute": route.arrivals[position],
                       "deadline_minute": round(deadlines[stop], 1),
                       "late": route.arrivals[position] > deadlines[stop]})
-    path = []
+    path: list[list[float]] = []
     for a, b in zip(route.order, route.order[1:]):
         segment = paths[a][b]
         path.extend(segment if not path else segment[1:])
