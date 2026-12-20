@@ -30,4 +30,6 @@ Thumbs.db
 
 # Docker volumes and local data
 data/
+# ...but routing-service's road network data belongs in the repository
+!services/routing-service/data/
 *.log
