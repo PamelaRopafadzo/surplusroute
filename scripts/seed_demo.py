@@ -67,18 +67,36 @@ CHARITIES = [
      {"lat": 52.2900, "lon": 21.0500, "daily_capacity": 30, "categories": ["dairy", "produce"]}),
 ]
 
-def call(method, path, body=None, token=None):
-    request = urllib.request.Request(API + path, method=method,
-                                     data=json.dumps(body).encode() if body is not None else None)
-    request.add_header("Content-Type", "application/json")
-    if token:
-        request.add_header("Authorization", f"Bearer {token}")
+def _read(body: bytes):
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return response.status, json.loads(response.read() or b"null")
-    except urllib.error.HTTPError as error:
-        return error.code, json.loads(error.read() or b"null")
+        return json.loads(body or b"null")
+    except ValueError:                   # e.g. a plain-text error page from the gateway
+        return {"detail": body.decode("utf-8", "replace")[:200]}
 
+
+def call(method, path, body=None, token=None, retries=15):
+    """One API request. While a service is still starting after a rebuild, the gateway answers
+    502/503/504 (or 404 before the route exists), so those are retried for up to 30 seconds."""
+    for attempt in range(retries + 1):
+        request = urllib.request.Request(API + path, method=method,
+                                         data=json.dumps(body).encode() if body is not None else None)
+        request.add_header("Content-Type", "application/json")
+        if token:
+            request.add_header("Authorization", f"Bearer {token}")
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.status, _read(response.read())
+        except urllib.error.HTTPError as error:
+            status, data = error.code, _read(error.read())
+            starting = status in (502, 503, 504) or (status == 404 and "page not found" in str(data))
+            if not starting or attempt == retries:
+                return status, data
+        except urllib.error.URLError:
+            if attempt == retries:
+                raise
+        if attempt == 0:
+            print(f"  waiting for {path.split('?')[0]} to become available...")
+        time.sleep(2)
 
 def sign_in(account):
     status, _ = call("POST", "/auth/register", {**account, "password": PASSWORD})
