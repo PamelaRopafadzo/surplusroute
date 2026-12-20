@@ -90,7 +90,9 @@ export default function AdminDashboard({ token }) {
                 <strong>{EVENT_LABELS[e.event_type]}</strong>
                 <span className="muted">
                   {e.event_type === "route.planned"
-                    ? `${e.data.charity_name || "Charity"} · ${e.data.stops?.length || 0} stops · ${Math.round(e.data.total_minutes || 0)} min`
+                    ? (e.data.stops?.length
+                      ? `${e.data.charity_name || "Charity"} · ${e.data.stops.length} stop${e.data.stops.length > 1 ? "s" : ""} · ${Math.round(e.data.total_minutes || 0)} min`
+                      : "all pickups collected, route cleared")
                     : e.data.product_name}{e.data.quantity ? ` · ${e.data.quantity} units` : ""}
                   {e.event_type === "offer.matched" && ` · to ${e.data.charity_ids?.length || "all"} ${e.data.charity_ids?.length === 1 ? "charity" : "charities"}`}
                   {" · "}{e.at.toLocaleTimeString()}

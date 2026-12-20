@@ -97,8 +97,9 @@ button.link:hover { text-decoration: underline; }
 .profile h3 { font-size: 16px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { background: #fff; border: 1px solid #e5e7eb; border-radius: 9999px; padding: 4px 10px; font-size: 13px; color: #374151; }
-.panel .chip { background: #fff; color: #374151; border: 1px solid #e5e7eb; padding: 4px 10px; }
-.panel .chip.on, .chip.on { background: #f0fdf4; border-color: #16a34a; color: #166534; }
+/* ".panel .chips .chip" outranks the general ".panel button:not(.link)" (green) rule above */
+.panel .chips .chip { background: #fff; color: #374151; border: 1px solid #e5e7eb; padding: 4px 10px; font-weight: 500; }
+.panel .chips .chip.on, .chip.on { background: #16a34a; border-color: #16a34a; color: #fff; }
 .profile-summary { display: flex; justify-content: space-between; align-items: center; background: #eff6ff; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
 .leaflet-tooltip { font-size: 12px; font-weight: 600; }
 
