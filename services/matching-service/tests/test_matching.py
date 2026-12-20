@@ -219,3 +219,20 @@ def test_candidates_per_food_type_match_a_brute_force_search(db):
         assert shown <= expected                                   # only these candidates are ever used
         if not any(e["units"] for e in result[offer.offer_id]):
             assert shown == expected                               # fallback shows all of them
+
+
+def test_reduced_offer_is_replanned_and_republished(db):
+    """Praga claims its 50 units of a 70-unit offer (M5 split): the remaining 20 go to Wola."""
+    _charities(db, PRAGA, WOLA)
+    pub, event = FakePublisher(), _offer_event(quantity=70)
+    handle_event(db, event, pub, TODAY)
+    offer_id = event["data"]["offer_id"]
+    claimed_part = _offer_event("offer.claimed", quantity=50)
+    claimed_part["data"]["claimed_by_org"] = "praga"
+    reduced = _offer_event("offer.reduced", offer_id=offer_id, quantity=20)
+    reduced["data"]["version"] = 2
+    handle_event(db, reduced, pub, TODAY)
+    handle_event(db, claimed_part, pub, TODAY)
+    plan = [p for key, p in pub.sent if key == "offer.matched" and p["data"]["offer_id"] == offer_id][-1]["data"]
+    assert plan["quantity"] == 20 and plan["version"] == 2
+    assert {e["charity_id"]: e["units"] for e in plan["plan"]}.get("wola") == 20

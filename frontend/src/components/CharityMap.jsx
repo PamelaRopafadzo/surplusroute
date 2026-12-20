@@ -44,7 +44,8 @@ export default function CharityMap({ token, user }) {
       const forMe = !d.charity_ids?.length || d.charity_ids.includes(user.organisationId);
       if (forMe) {
         const mine = d.plan?.find((p) => p.charity_id === user.organisationId);
-        setOffers((current) => ({ ...current, [d.offer_id]: { ...offerFromEvent(d), km: mine?.km, isNew: true } }));
+        setOffers((current) => ({ ...current,
+          [d.offer_id]: { ...offerFromEvent(d), km: mine?.km, planned_units: mine?.units, isNew: true } }));
         setMessage(`New offer for you: ${d.quantity} × ${d.product_name}${mine ? ` · ${mine.km.toFixed(1)} km away` : ""}`);
       } else {
         remove(d.offer_id);               // matching moved this offer to other charities
@@ -64,9 +65,12 @@ export default function CharityMap({ token, user }) {
 
   const claim = async (offer) => {
     try {
+      // claims this charity's planned share; if that is part of the offer, the rest stays for others (M5)
       const updated = await api(`/offers/${offer.id}/claim`, { token, method: "POST", body: { version: offer.version } });
       setOffers((current) => ({ ...current, [updated.id]: updated }));
-      setMessage(`Claimed ${updated.quantity} × ${updated.product_name}. Please collect before ${updated.expiry_date}.`);
+      const part = updated.quantity < offer.quantity ? ` of ${offer.quantity}` : "";
+      setMessage(`Claimed ${updated.quantity}${part} × ${updated.product_name}. Please collect before ${updated.expiry_date}.`);
+      if (part) await load();             // the offer was split: show the remaining part correctly
     } catch (err) {
       if (err.status === 409) {
         setMessage("Another charity claimed this offer first.");
@@ -108,7 +112,7 @@ export default function CharityMap({ token, user }) {
                   <strong>{o.product_name}</strong>
                   <span>{o.quantity} units · expires {o.expiry_date}</span>
                   {o.status === "AVAILABLE"
-                    ? <button className="btn-primary" onClick={() => claim(o)}>Claim</button>
+                    ? <button className="btn-primary" onClick={() => claim(o)}>{claimLabel(o)}</button>
                     : <em>Claimed by you</em>}
                 </div>
               </Popup>
@@ -154,7 +158,7 @@ export default function CharityMap({ token, user }) {
             <li key={o.id}>
               <span><strong>{o.product_name}</strong> · {o.quantity} units{o.km != null && ` · ${o.km.toFixed(1)} km`}</span>
               <span className="muted">expires {o.expiry_date} · {o.status.toLowerCase()}</span>
-              {o.status === "AVAILABLE" && <button onClick={() => claim(o)}>Claim</button>}
+              {o.status === "AVAILABLE" && <button onClick={() => claim(o)}>{claimLabel(o)}</button>}
             </li>
           ))}
         </ul>
@@ -173,4 +177,9 @@ function offerFromEvent(d) {
     id: d.offer_id, product_name: d.product_name, quantity: d.quantity, expiry_date: d.expiry_date,
     pickup_lat: d.pickup_lat, pickup_lon: d.pickup_lon, status: d.status, version: d.version,
   };
+}
+
+// "Claim 12 of 20" when matching planned only part of the offer for this charity (its free capacity)
+function claimLabel(o) {
+  return o.planned_units > 0 && o.planned_units < o.quantity ? `Claim ${o.planned_units} of ${o.quantity}` : "Claim";
 }

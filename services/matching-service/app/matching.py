@@ -86,7 +86,8 @@ def rematch(db: Session, publisher: Publisher, today: date | None = None) -> lis
     for offer_id, entries in plan(db, today).items():
         offer = db.get(models.OpenOffer, offer_id)
         charity_ids = [e["charity_id"] for e in entries]
-        encoded = json.dumps(charity_ids)
+        # republish when the charities change, and when the offer itself changed (e.g. part was claimed)
+        encoded = json.dumps([charity_ids, offer.version, offer.quantity])
         if offer.matched_to == encoded:
             continue
         offer.matched_to = encoded

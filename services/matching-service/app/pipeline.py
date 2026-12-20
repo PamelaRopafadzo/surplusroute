@@ -7,7 +7,7 @@ from app import models
 from app.events import Publisher
 from app.matching import rematch
 
-HANDLED = ("offer.created", "offer.claimed", "offer.cancelled")
+HANDLED = ("offer.created", "offer.reduced", "offer.claimed", "offer.cancelled")
 
 
 def handle_event(db: Session, event: dict, publisher: Publisher, today: date | None = None) -> str:
@@ -18,7 +18,7 @@ def handle_event(db: Session, event: dict, publisher: Publisher, today: date | N
         return "duplicate"
     data, today = event["data"], today or date.today()
 
-    if event["event_type"] == "offer.created":
+    if event["event_type"] in ("offer.created", "offer.reduced"):     # reduced: part of it was claimed (M5)
         db.merge(models.OpenOffer(
             offer_id=data["offer_id"], organisation_id=data["organisation_id"], product_id=data["product_id"],
             product_name=data["product_name"], category=data["category"], quantity=data["quantity"],

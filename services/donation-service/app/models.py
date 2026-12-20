@@ -58,6 +58,21 @@ class OfferMatch(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
 
 
+class PlannedShare(Base):
+    """How many units matching-service planned for each charity (from offer.matched, M5).
+
+    A charity's claim is limited to its planned share, which never exceeds its
+    free capacity for the day. A charity shown an offer with 0 planned units
+    (its capacity is used up, but nobody else can take this food) may still
+    claim it, so that food is not wasted.
+    """
+    __tablename__ = "planned_shares"
+
+    offer_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    charity_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    units: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class ProcessedEvent(Base):
     __tablename__ = "processed_events"
 

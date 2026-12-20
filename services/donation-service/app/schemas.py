@@ -17,6 +17,9 @@ class OfferCreate(BaseModel):
 
 class ClaimRequest(BaseModel):
     version: int = Field(ge=1, description="The version the charity saw; the claim fails if it changed")
+    quantity: int | None = Field(default=None, gt=0, description=(
+        "Units to claim. Default: the charity's planned share, or the whole offer if none was planned. "
+        "Claiming less than the whole offer splits it; the rest stays available."))
 
 
 class OfferOut(BaseModel):
@@ -36,3 +39,4 @@ class OfferOut(BaseModel):
     created_at: datetime
     claimed_at: datetime | None
     completed_at: datetime | None
+    planned_units: int | None = Field(default=None, description="Charities only: units matching planned for you")

@@ -119,3 +119,31 @@ def test_registering_the_same_email_twice_is_refused(api):
 
 def test_unknown_routes_are_not_found(api):
     assert api.call("GET", "/does-not-exist").status_code == 404
+
+
+def test_offer_is_split_between_charities_by_capacity(api, store, charity, product, place):
+    """M5: a charity claims only its planned share (its free capacity); the rest stays for the next charity."""
+    api.ok("PUT", "/charities/me", {"name": "Integration charity", "lat": place[0], "lon": place[1],
+                                    "daily_capacity": 12, "categories": ["meat_fish"]}, charity["token"])
+    neighbour = register(api, "charity_coordinator", "charity", "neighbour")
+    api.ok("PUT", "/charities/me", {"name": "Neighbour", "lat": place[0] + 0.005, "lon": place[1],
+                                    "daily_capacity": 30, "categories": ["meat_fish"]}, neighbour["token"])
+    offer = make_offer(api, store, product, place, quantity=20)
+
+    seen = wait_until(lambda: (o := visible_to(api, charity, offer["id"])) and o.get("planned_units") == 12 and o)
+    assert seen, "the nearest charity was not planned 12 units"
+    part = api.ok("POST", f"/offers/{offer['id']}/claim", {"version": seen["version"]}, charity["token"])
+    assert part["quantity"] == 12 and part["id"] != offer["id"]
+
+    rest = wait_until(lambda: (o := visible_to(api, neighbour, offer["id"])) and o["quantity"] == 8
+                      and o.get("planned_units") == 8 and o)
+    assert rest, "the remaining 8 units did not reach the neighbouring charity"
+    other = api.ok("POST", f"/offers/{offer['id']}/claim", {"version": rest["version"]}, neighbour["token"])
+    assert other["quantity"] == 8
+
+    for who, claimed in ((charity, part), (neighbour, other)):
+        api.ok("POST", f"/offers/{claimed['id']}/complete", token=who["token"])
+
+    def stock_is_30():
+        return api.ok("GET", f"/products/{product['id']}/stock", token=store["token"])["stock"] == 30
+    assert wait_until(stock_is_30), "both parts should be taken out of stock (50 - 12 - 8)"

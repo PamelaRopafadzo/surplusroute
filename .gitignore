@@ -36,3 +36,6 @@ data/
 
 # OSMnx download cache (scripts/fetch_road_graph.py)
 cache/
+
+# Benchmark runs without a label (python benchmarks/run.py); labelled runs are kept
+benchmarks/results/*latest*.csv
