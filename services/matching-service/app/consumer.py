@@ -8,7 +8,7 @@ import pika
 
 from app.config import settings
 from app.db import SessionLocal
-from app.events import RabbitPublisher
+from app.events import RabbitPublisher, handle_failure
 from app.pipeline import HANDLED, handle_event
 
 log = logging.getLogger(__name__)
@@ -20,10 +20,10 @@ def _on_message(channel, method, _properties, body) -> None:
     try:
         log.info(handle_event(db, json.loads(body), RabbitPublisher()))
         channel.basic_ack(delivery_tag=method.delivery_tag)
-    except Exception:
-        log.exception("Failed to process event; it will not be retried")
+    except Exception as error:
         db.rollback()
-        channel.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
+        outcome = handle_failure(channel, method, body, "matching-service", error)
+        log.exception("Failed to process event (%s)", outcome)
     finally:
         db.close()
 

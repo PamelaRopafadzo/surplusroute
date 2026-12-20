@@ -6,6 +6,7 @@ import threading
 import pika
 
 from app.config import settings
+from app.events import handle_failure
 from app.db import SessionLocal
 from app.matches import handle_offer_matched
 
@@ -18,10 +19,10 @@ def _on_message(channel, method, _properties, body) -> None:
     try:
         log.info(handle_offer_matched(db, json.loads(body)))
         channel.basic_ack(delivery_tag=method.delivery_tag)
-    except Exception:
-        log.exception("Failed to process event; it will not be retried")
+    except Exception as error:
         db.rollback()
-        channel.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
+        outcome = handle_failure(channel, method, body, "donation-service", error)
+        log.exception("Failed to process event (%s)", outcome)
     finally:
         db.close()
 

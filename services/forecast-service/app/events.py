@@ -51,3 +51,28 @@ def publish_safely(publisher: Publisher, routing_key: str, payload: dict) -> boo
     except Exception as exc:
         log.warning("Could not publish %s: %s", routing_key, exc)
         return False
+
+
+DEAD_LETTER_QUEUE = "surplus.dead-letters"
+
+
+def handle_failure(channel, method, body: bytes, service: str, error: Exception) -> str:
+    """A consumer could not process an event (M5).
+
+    First failure: put it back on the queue for one more try, in case the
+    problem was passing (e.g. the database restarting). Second failure: move
+    it to the shared dead-letter queue with the reason attached, so it is kept
+    for inspection and can be replayed with scripts/replay_dead_letters.py.
+    Until M5 such events were dropped.
+    """
+    if not method.redelivered:
+        channel.basic_nack(delivery_tag=method.delivery_tag, requeue=True)
+        return "retrying once"
+    channel.queue_declare(queue=DEAD_LETTER_QUEUE, durable=True)
+    channel.basic_publish(exchange="", routing_key=DEAD_LETTER_QUEUE, body=body, properties=pika.BasicProperties(
+        delivery_mode=2, content_type="application/json",
+        headers={"x-failed-in": service, "x-original-routing-key": method.routing_key,
+                 "x-error": f"{type(error).__name__}: {error}"[:500],
+                 "x-failed-at": datetime.now(timezone.utc).isoformat()}))
+    channel.basic_ack(delivery_tag=method.delivery_tag)
+    return "moved to the dead-letter queue"
