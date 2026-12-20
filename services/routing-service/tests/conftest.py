@@ -11,6 +11,11 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app import db as db_module
 from app import main
 from app.graph import RoadNetwork
 
@@ -65,12 +70,39 @@ def grid():
     return RoadNetwork(GRID_NODES, GRID_EDGES, "test grid")
 
 
+class FakePublisher:
+    def __init__(self):
+        self.sent = []
+
+    def publish(self, routing_key, payload):
+        self.sent.append((routing_key, payload))
+
+
 @pytest.fixture()
-def client(grid):
+def session_factory():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    db_module.Base.metadata.create_all(engine)
+    db_module.engine = engine
+    return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+@pytest.fixture()
+def client(grid, session_factory):
     from app.cache import MatrixCache
+
+    def override_get_db():
+        session = session_factory()
+        try:
+            yield session
+        finally:
+            session.close()
+
     main.state.clear()
     main.state["network"] = grid
     main.state["cache"] = MatrixCache(DictRedis())
+    main.app.dependency_overrides[db_module.get_db] = override_get_db
     with TestClient(main.app) as c:
+        c.session_factory = session_factory
         yield c
+    main.app.dependency_overrides.clear()
     main.state.clear()

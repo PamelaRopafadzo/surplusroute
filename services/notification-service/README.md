@@ -16,6 +16,7 @@ Live updates for SurplusRoute dashboards and the charity map, over WebSockets. I
 | `offer.matched` | That store, and the charities matching-service chose (every charity if nobody fits) |
 | `offer.claimed`, `offer.cancelled` | That store, and every charity (the pin changes or disappears) |
 | `pickup.completed` | That store, and the charity that collected |
+| `route.planned` | The charity whose pickup route it is |
 
 The rules mirror the access rules of the REST services, so a live update can never reveal something the APIs would hide. Delivery checks each open connection once: O(c) for c connections.
 

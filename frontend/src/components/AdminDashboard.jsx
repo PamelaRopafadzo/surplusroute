@@ -7,6 +7,7 @@ const EVENT_LABELS = {
   "offer.created": "Offer published",
   "offer.matched": "Offer matched",
   "offer.cancelled": "Offer cancelled",
+  "route.planned": "Route planned",
   "offer.claimed": "Offer claimed",
   "pickup.completed": "Pickup completed",
 };
@@ -84,7 +85,9 @@ export default function AdminDashboard({ token }) {
               <li key={e.event_id}>
                 <strong>{EVENT_LABELS[e.event_type]}</strong>
                 <span className="muted">
-                  {e.data.product_name}{e.data.quantity ? ` · ${e.data.quantity} units` : ""}
+                  {e.event_type === "route.planned"
+                    ? `${e.data.charity_name || "Charity"} · ${e.data.stops?.length || 0} stops · ${Math.round(e.data.total_minutes || 0)} min`
+                    : e.data.product_name}{e.data.quantity ? ` · ${e.data.quantity} units` : ""}
                   {e.event_type === "offer.matched" && ` · to ${e.data.charity_ids?.length || "all"} ${e.data.charity_ids?.length === 1 ? "charity" : "charities"}`}
                   {" · "}{e.at.toLocaleTimeString()}
                 </span>

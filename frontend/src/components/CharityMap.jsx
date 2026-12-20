@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, Tooltip, useMapEvents } from "react-leaflet";
 import { api, ApiError } from "../api.js";
 import { useLiveEvents } from "../useLiveEvents.js";
 import CharityProfile from "./CharityProfile.jsx";
@@ -13,6 +13,7 @@ export default function CharityMap({ token, user }) {
   const [profile, setProfile] = useState(undefined);       // undefined = loading, null = not set up yet
   const [editing, setEditing] = useState(false);
   const [location, setLocation] = useState(null);
+  const [route, setRoute] = useState(null);
 
   const load = useCallback(async () => {
     const list = await api("/offers", { token });
@@ -22,6 +23,7 @@ export default function CharityMap({ token, user }) {
 
   useEffect(() => {
     load().catch((e) => setMessage(e.message));
+    api("/routes/me", { token }).then(setRoute).catch(() => setRoute(null));   // 404 = nothing claimed yet
     api("/charities/me", { token })
       .then((p) => { setProfile(p); setLocation([p.lat, p.lon]); })
       .catch((e) => {
@@ -53,6 +55,7 @@ export default function CharityMap({ token, user }) {
       else remove(d.offer_id);            // another charity was faster: remove the pin
     }
     if (event.event_type === "offer.cancelled") remove(d.offer_id);
+    if (event.event_type === "route.planned") setRoute(d.stops?.length ? d : null);
     if (event.event_type === "pickup.completed") {
       remove(d.offer_id);                 // collected: no longer needs a pin
       setMessage(`Pickup completed: ${d.quantity} × ${d.product_name}`);
@@ -90,6 +93,13 @@ export default function CharityMap({ token, user }) {
               <Tooltip permanent direction="top" offset={[0, -8]}>{profile?.name || "Your charity"}</Tooltip>
             </CircleMarker>
           )}
+          {route && <Polyline positions={route.path} pathOptions={{ color: "#2563eb", weight: 4, opacity: 0.7 }} />}
+          {route?.stops.map((stop, i) => (
+            <CircleMarker key={`stop-${stop.offer_id}`} center={[stop.lat, stop.lon]} radius={3}
+              pathOptions={{ color: "#2563eb", fillOpacity: 1 }}>
+              <Tooltip permanent direction="right" offset={[8, 0]} className="stop-label">{i + 1}</Tooltip>
+            </CircleMarker>
+          ))}
           {mapped.map((o) => (
             <CircleMarker key={o.id} center={[o.pickup_lat, o.pickup_lon]} radius={o.isNew ? 12 : 9}
               pathOptions={{ color: o.status === "AVAILABLE" ? "#16a34a" : "#555", fillOpacity: 0.7 }}>
@@ -117,6 +127,24 @@ export default function CharityMap({ token, user }) {
           <div className="profile-summary">
             <span><strong>{profile.name}</strong> · {profile.daily_capacity} units/day</span>
             <button className="link" onClick={() => setEditing(true)}>Edit</button>
+          </div>
+        )}
+        {route && (
+          <div className="route card">
+            <h3>Your pickup route</h3>
+            <p className="muted">
+              {Math.round(route.total_minutes)} min driving · {route.stops.length} stop{route.stops.length > 1 ? "s" : ""}
+              {route.travel_times !== "road network" && " · estimated from straight-line distance"}
+            </p>
+            <ol>
+              {route.stops.map((stop) => (
+                <li key={stop.offer_id} className={stop.late ? "late" : ""}>
+                  <strong>{stop.product_name}</strong> · {stop.quantity} units
+                  <span className="muted"> · arrive after {Math.round(stop.arrive_minute)} min{stop.late && " · too late!"}</span>
+                </li>
+              ))}
+            </ol>
+            {!route.feasible && <p className="alert">Not every pickup can be reached before the food expires.</p>}
           </div>
         )}
         <h2>Offers for you ({list.length})</h2>

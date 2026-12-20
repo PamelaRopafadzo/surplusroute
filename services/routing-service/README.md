@@ -12,6 +12,18 @@ Travel times through Warsaw's road network and pickup routes for charities (M2, 
 | Method | Path | What |
 |---|---|---|
 | POST | `/travel-times` | Minutes between every pair of up to 25 points |
+| GET | `/routes/me` | The signed-in charity's current pickup route |
 | GET | `/health` | Also says whether road-network or straight-line times are in use |
 
 Run the tests: `pip install -r requirements-dev.txt` then `python -m pytest`. Dijkstra is checked against the M2 worked example and against NetworkX on random graphs.
+
+## Pickup routes (2-opt with time windows, M2 6.7)
+
+routing-service listens to `charity.updated` (where each charity is), `offer.claimed` (a new stop), and `pickup.completed` / `offer.cancelled` (stop done). After each change it plans the charity's route:
+
+1. Travel-time matrix between the charity and its stores (Dijkstra, cached).
+2. Deadline for each stop: the end of the food's expiry day, Warsaw time.
+3. Nearest neighbour, then 2-opt moves that shorten the route and keep every deadline.
+4. For up to 7 stops brute force is also run; it wins when 2-opt gets stuck under a tight deadline (the limitation shown in M2).
+
+The route, with arrival times and the road path, is published as `route.planned` and shown on the charity's map. Tests reproduce both M2 cases: 11.73 km → 11.23 km with loose deadlines, and 2-opt stuck at 11.73 km with a tight deadline where brute force finds 11.23 km.

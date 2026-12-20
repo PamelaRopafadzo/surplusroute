@@ -66,3 +66,10 @@ def test_admin_lists_all_charities_but_others_cannot(client):
 
 def test_request_without_token_is_rejected(client):
     assert client.get("/charities/me").status_code == 401
+
+
+def test_saving_a_profile_announces_the_location(client, publisher):
+    client.put("/charities/me", json=PRAGA, headers=FOODBANK)
+    routing_key, event = publisher.sent[0]
+    assert routing_key == "charity.updated"
+    assert (event["data"]["organisation_id"], event["data"]["lat"]) == ("org-foodbank", 52.251)

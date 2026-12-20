@@ -94,3 +94,9 @@ def test_admin_receives_every_forwarded_event_but_nothing_else():
     for event_type in FORWARDED_EVENTS:
         assert should_receive({"event_type": event_type, "data": {"organisation_id": "org-bakery"}}, ADMIN)
     assert not should_receive({"event_type": "stock.updated", "data": {}}, ADMIN)
+
+
+def test_route_goes_only_to_its_charity():
+    e = {"event_id": "e1", "event_type": "route.planned", "data": {"charity_id": "org-foodbank", "stops": []}}
+    assert should_receive(e, FOODBANK)
+    assert not should_receive(e, SHELTER) and not should_receive(e, STORE)

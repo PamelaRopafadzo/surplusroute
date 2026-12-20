@@ -6,7 +6,7 @@ never show a user something the REST APIs would hide from them.
 from dataclasses import dataclass
 
 FORWARDED_EVENTS = ("surplus.detected", "offer.created", "offer.matched", "offer.claimed",
-                    "offer.cancelled", "pickup.completed")
+                    "offer.cancelled", "pickup.completed", "route.planned")
 
 
 @dataclass(frozen=True)
@@ -36,6 +36,8 @@ def should_receive(event: dict, user: Subscriber) -> bool:
         return user.organisation_id == store
     if event_type in ("offer.claimed", "offer.cancelled"):   # store + every charity (pin disappears)
         return is_charity or user.organisation_id == store
+    if event_type == "route.planned":                # only the charity whose route it is
+        return user.organisation_id == data.get("charity_id")
     if event_type == "pickup.completed":             # store + the charity that collected
         return user.organisation_id in (store, data.get("claimed_by_org"))
     return False

@@ -12,7 +12,7 @@ from app import consumer, models
 from app.auth import CurrentUser, require_roles
 from app.config import settings
 from app.db import Base, engine, get_db
-from app.events import Publisher, RabbitPublisher
+from app.events import Publisher, RabbitPublisher, build_event, publish_safely
 from app.matching import rematch
 from app.schemas import CharityProfileIn, CharityProfileOut
 
@@ -60,6 +60,9 @@ def save_my_profile(body: CharityProfileIn, db: Session = Depends(get_db),
     charity.categories = ",".join(c.value for c in body.categories)
     db.add(charity)
     db.commit()
+    publish_safely(publisher, "charity.updated", build_event("charity.updated", {
+        "organisation_id": charity.organisation_id, "name": charity.name, "lat": charity.lat, "lon": charity.lon,
+        "daily_capacity": charity.daily_capacity, "categories": charity.categories.split(",")}))
     rematch(db, publisher)
     return _out(charity)
 
