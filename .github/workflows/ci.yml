@@ -24,6 +24,7 @@ jobs:
           - forecast-service
           - donation-service
           - notification-service
+          - matching-service
     defaults:
       run:
         working-directory: services/${{ matrix.service }}

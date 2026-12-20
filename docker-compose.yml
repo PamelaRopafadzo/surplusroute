@@ -124,6 +124,22 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  matching-service:
+    build: ./services/matching-service
+    container_name: surplusroute-matching
+    environment:
+      SERVICE_NAME: matching-service
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/matching_db
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-env}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+    ports:
+      - "8006:8000"     # http://localhost:8006/docs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   frontend:
     build: ./frontend
     container_name: surplusroute-frontend
@@ -135,6 +151,7 @@ services:
       - forecast-service
       - donation-service
       - notification-service
+      - matching-service
 
 volumes:
   postgres_data:

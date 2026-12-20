@@ -14,6 +14,7 @@ export default defineConfig({
       "/api/products": { target: "http://localhost:8002", rewrite: (p) => p.replace(/^\/api/, "") },
       "/api/stock-events": { target: "http://localhost:8002", rewrite: (p) => p.replace(/^\/api/, "") },
       "/api/alerts": { target: "http://localhost:8003", rewrite: (p) => p.replace(/^\/api/, "") },
+      "/api/charities": { target: "http://localhost:8006", rewrite: (p) => p.replace(/^\/api/, "") },
       "/api/offers": { target: "http://localhost:8004", rewrite: (p) => p.replace(/^\/api/, "") },
       "/ws": { target: "ws://localhost:8005", ws: true },
     },
