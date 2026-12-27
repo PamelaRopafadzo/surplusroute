@@ -148,6 +148,10 @@ def claim_offer(offer_id: str, body: ClaimRequest, db: Session = Depends(get_db)
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Offer not found")
     if offer.status == "AVAILABLE" and not visible_to_charity(db, offer, user.organisation_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This offer was matched to other charities")
+    if offer.version != body.version or offer.status != "AVAILABLE":
+        # Checked first: if another charity claimed part of the offer, what this charity saw (and its
+        # planned share) may no longer fit, and the honest answer is "it changed, reload it", not a size error.
+        raise HTTPException(status.HTTP_409_CONFLICT, "This offer was already claimed or has changed; reload it")
     share = planned_units(db, offer_id, user.organisation_id)
     quantity = body.quantity or share or offer.quantity
     if quantity > offer.quantity:

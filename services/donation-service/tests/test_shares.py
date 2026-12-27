@@ -87,3 +87,14 @@ def test_split_uses_the_same_version_check(client):
     assert _claim(client, offer).status_code == 200
     stale = _claim(client, offer, headers=SHELTER)            # still holds the old version
     assert stale.status_code == 409
+
+
+def test_a_stale_claim_is_a_conflict_even_when_less_is_left_than_the_share(client):
+    """Integration-test race: both charities had a share of 3 when only 5 units were offered (the plan was
+    still being updated). The first takes 3, leaving 2; the second still holds the old version and asks
+    for its 3. That is a conflict (reload, the offer changed), not an invalid quantity."""
+    offer = create_offer(client, quantity=5)
+    _plan(client, offer["id"], {"org-foodbank": 3, "org-shelter": 3})
+    assert _claim(client, offer).status_code == 200
+    stale = _claim(client, offer, headers=SHELTER)
+    assert stale.status_code == 409, stale.json()
