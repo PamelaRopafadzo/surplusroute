@@ -76,6 +76,23 @@ python benchmarks/run.py --label my-run                            # algorithm b
 
 Each service's unit tests: `pip install -r requirements-dev.txt`, then `python -m pytest` in its folder. GitHub Actions runs lint, type checks, every service's tests, the front-end build and the whole system in Docker with the integration and failure tests on every push. More: [docs/testing.md](docs/testing.md).
 
+## CI/CD
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) is the pipeline:
+
+1. **Continuous integration**, on every push and pull request: lint, type checks, every service's tests, the front-end build, then the whole system in Docker with the integration and failure tests.
+2. **Continuous delivery**, only when all of that passes on `main`: a Docker image of every service is published to GitHub Container Registry, tagged `latest` and with the commit (for example `b4c286c`).
+3. **Releases**: pushing a version tag (`git tag v1.0.0 && git push origin v1.0.0`) publishes images tagged `1.0.0` and creates a GitHub Release with the run instructions.
+
+Run the published images instead of building them:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.release.yml pull
+docker compose -f docker-compose.yml -f docker-compose.release.yml up -d --no-build
+```
+
+`SURPLUSROUTE_VERSION=1.0.0` (or a commit) chooses the version; the default is `latest`.
+
 ## Documentation
 
 | Document | Contents |
@@ -105,7 +122,10 @@ surplusroute/
 ├── benchmarks/                algorithm benchmarks and results
 ├── docs/                      architecture, algorithms, API, testing
 ├── infra/                     database set-up
-└── scripts/                   demo data, road network, dead letters, API export
+├── scripts/                   demo data, road network, dead letters, API export
+├── docker-compose.yml         the whole system, built from source
+├── docker-compose.release.yml the same system from the published images
+└── .github/workflows/ci.yml   CI/CD pipeline
 ```
 
 ## Data
