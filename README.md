@@ -28,7 +28,7 @@ Seven FastAPI services, each with its own PostgreSQL database, connected only by
 
 ## Stack
 
-Python 3.12 · FastAPI · PostgreSQL 16 · RabbitMQ · Redis · Consul · Traefik · React + Leaflet · OpenStreetMap · Docker Compose · GitHub Actions · AWS
+Python 3.12 · FastAPI · PostgreSQL 16 · RabbitMQ · Redis · Consul · Traefik · React + Leaflet · OpenStreetMap · Docker Compose · GitHub Actions
 
 ## Getting started
 
@@ -84,7 +84,6 @@ Each service's unit tests: `pip install -r requirements-dev.txt`, then `python -
 | [docs/algorithms.md](docs/algorithms.md) | the eight algorithms, complexity, correctness, measurements |
 | [docs/api.md](docs/api.md) | every endpoint (full OpenAPI files in `docs/api/`) |
 | [docs/testing.md](docs/testing.md) | test levels and what they cover |
-| [docs/deployment.md](docs/deployment.md) | running SurplusRoute on AWS |
 | `services/<service>/README.md` | what each service does, its endpoints and events |
 | [benchmarks/README.md](benchmarks/README.md) | benchmark method and results |
 
@@ -104,7 +103,7 @@ surplusroute/
 ├── frontend/                  React web app (served by nginx)
 ├── tests/integration/         integration, failure and latency tests
 ├── benchmarks/                algorithm benchmarks and results
-├── docs/                      architecture, algorithms, API, testing, deployment
+├── docs/                      architecture, algorithms, API, testing
 ├── infra/                     database set-up
 └── scripts/                   demo data, road network, dead letters, API export
 ```
@@ -112,3 +111,10 @@ surplusroute/
 ## Data
 
 Synthetic data only. Road network from public OpenStreetMap data. No real personal or business data is used.
+
+## Limitations
+
+- Runs on one machine with Docker Compose and in GitHub Actions; it is not deployed to a cloud server.
+- No load test with many users at once yet.
+- Travel times use speed limits, not live traffic.
+- Forecasts are tested on generated sales, not real store data.
